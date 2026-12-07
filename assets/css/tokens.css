@@ -1,0 +1,78 @@
+/* ==========================================================================
+   Tokens — dihasilkan oleh ui-ux-pro-max (--design-system --tokens css)
+   query: "trading dashboard broker flow analytics dark data-dense"
+   density 8 · variance 5 · motion 3 · style: Dark Mode (OLED)
+   ========================================================================== */
+:root {
+  --color-primary: #0f172a;
+  --color-on-primary: #ffffff;
+  --color-secondary: #1e293b;
+  --color-on-secondary: #ffffff;
+  --color-accent: #22c55e;
+  --color-on-accent: #0f172a;
+  --color-background: #020617;
+  --color-foreground: #f8fafc;
+  --color-card: #0e1223;
+  --color-card-foreground: #f8fafc;
+  --color-muted: #1a1e2f;
+  --color-muted-foreground: #94a3b8;
+  --color-border: #334155;
+  --color-destructive: #ef4444;
+  --color-on-destructive: #000000;
+  --color-ring: #ffffff;
+
+  --font-heading: "Fira Code", ui-monospace, monospace;
+  --font-body: "Fira Sans", system-ui, sans-serif;
+
+  --space-xs: 2px;
+  --space-sm: 4px;
+  --space-md: 8px;
+  --space-lg: 12px;
+  --space-xl: 16px;
+  --space-2xl: 24px;
+  --space-3xl: 32px;
+
+  /* semantik flow — dipakai konsisten di seluruh aplikasi */
+  --flow-buy: #22c55e;
+  --flow-buy-ink: #86efac;
+  --flow-sell: #ef4444;
+  --flow-sell-ink: #fca5a5;
+  --flow-flat: #475569;
+  --warn: #f59e0b;
+  --warn-ink: #fcd34d;
+
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-lg: 12px;
+
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur: 160ms;
+
+  --sidebar-w: 224px;
+  --topbar-h: 60px;
+}
+
+/* Light theme — dipakai saat user menekan toggle. Kontras teks dijaga ≥ 4.5:1. */
+[data-theme="light"] {
+  --color-background: #f7f8fa;
+  --color-foreground: #0f172a;
+  --color-card: #ffffff;
+  --color-card-foreground: #0f172a;
+  --color-muted: #eef1f6;
+  --color-muted-foreground: #55637a;
+  --color-border: #d3dae5;
+  --color-primary: #0f172a;
+  --color-on-primary: #ffffff;
+  --color-secondary: #e7ecf3;
+  --color-on-secondary: #0f172a;
+  --color-accent: #15803d;
+  --color-on-accent: #ffffff;
+  --flow-buy: #15803d;
+  --flow-buy-ink: #14532d;
+  --flow-sell: #b91c1c;
+  --flow-sell-ink: #7f1d1d;
+  --flow-flat: #94a3b8;
+  --warn: #a16207;
+  --warn-ink: #713f12;
+  --color-ring: #0f172a;
+}
