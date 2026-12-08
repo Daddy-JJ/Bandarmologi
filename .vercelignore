@@ -1,0 +1,13 @@
+.git/
+.env
+.env.*
+data/raw/
+tests/
+scripts/
+docs/
+design-system/
+AGENTS.md
+README.md
+preview.png
+**/__pycache__/
+*.pyc

@@ -10,8 +10,11 @@ const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 
 const state = {
   data: null,
+  decisions: new Map(),
+  decisionMeta: null,
   route: "ringkasan",
   pair: null,
+  drawerTrigger: null,
   calFilter: "all",
   calQuery: "",
   sortKey: "net24",
@@ -24,38 +27,75 @@ const ROUTES = {
   kampanye: { title: "Kampanye broker", sub: "Durasi, net cost, dan arah posisi tiap pasangan" },
   serok: { title: "Serok di bawah", sub: "Cost broker vs harga pasar — siapa masih menyerap" },
   asing: { title: "Asing vs lokal", sub: "Net mingguan per ticker, rupiah miliar" },
-  rencana: { title: "Rencana eksekusi", sub: "Entry, stop loss berbasis ATR, TP, dan R:R net" },
 };
+
+function redirectToDecision(ticker = "") {
+  const url = new URL("decision.html", location.href);
+  if (ticker) url.searchParams.set("ticker", ticker);
+  location.replace(url.toString());
+}
 
 /* ---------------------------------------------------------------- boot */
 async function boot() {
+  if (location.hash === "#rencana") {
+    const reqTicker = new URLSearchParams(location.search).get("ticker") || "";
+    redirectToDecision(reqTicker);
+    return;
+  }
+
   try {
-    const res = await fetch("data/dashboard.json", { cache: "no-cache" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    state.data = await res.json();
+    const [dashRes, decRes] = await Promise.allSettled([
+      fetch("data/dashboard.json", { cache: "no-cache" }),
+      fetch("data/decisions.json", { cache: "no-cache" }),
+    ]);
+    if (dashRes.status !== "fulfilled" || !dashRes.value.ok) {
+      const code = dashRes.status === "fulfilled" ? `HTTP ${dashRes.value.status}` : dashRes.reason?.message || "Gagal memuat";
+      throw new Error(code);
+    }
+    state.data = await dashRes.value.json();
+    if (decRes.status === "fulfilled" && decRes.value.ok) {
+      const decPayload = await decRes.value.json();
+      if (Array.isArray(decPayload?.decisions)) {
+        state.decisionMeta = decPayload;
+        state.decisions = new Map(decPayload.decisions.filter((d) => d?.ticker).map((d) => [d.ticker, d]));
+      }
+    }
   } catch (err) {
     $("#view").innerHTML = `<div class="panel"><div class="panel-body">
       <div class="empty">
         <b>Data belum bisa dibaca.</b><br>
         ${esc(err.message)}<br><br>
         Jalankan <code>python scripts/build_data.py</code> lalu buka lewat server lokal:<br>
-        <code>python -m http.server 8080</code>
+        <code>python -m http.server 8181 --bind 127.0.0.1</code>
       </div></div></div>`;
     return;
   }
 
   const m = state.data.meta;
-  $("#side-asof").textContent = `Data per ${m.dataAsOf}`;
-  $("#stamp-date").textContent = m.dataAsOf;
+  const decItems = [...state.decisions.values()];
+  const anyStale = decItems.some((d) => d.data_quality_status === "stale") ||
+    (Number.isFinite(Date.parse(m.dataAsOf)) && Date.now() - Date.parse(m.dataAsOf) > 3 * 86400000);
+  $("#side-asof").textContent = `Data per ${m.dataAsOf}${anyStale ? " (histori)" : ""}`;
+  $("#stamp-date").textContent = anyStale ? `${m.dataAsOf} · Histori` : m.dataAsOf;
+  $("#stamp").classList.toggle("is-stale", anyStale);
   $("#count-cal").textContent = state.data.pairs.length;
   $("#count-camp").textContent = state.data.pairs.length;
   $("#count-serok").textContent = state.data.pairs.filter((p) => p.net24 > 0).length;
-  $("#count-plan").textContent = Object.keys(state.data.plans).length;
+  const aCount = decItems.filter((d) => d.rating === "A").length;
+  const bCount = decItems.filter((d) => d.rating === "B").length;
+  const planBadge = $("#count-plan");
+  if (decItems.length) {
+    planBadge.textContent = aCount > 0 ? `${aCount} A` : bCount > 0 ? `${bCount} B` : "0 A";
+    planBadge.title = `${aCount} Buy Setup (A) · ${bCount} Watchlist Aktif (B)`;
+  } else {
+    planBadge.textContent = "—";
+  }
 
   restoreTheme();
   wireChrome();
   window.addEventListener("hashchange", () => {
     const r = location.hash.replace("#", "") || "ringkasan";
+    if (r === "rencana") { redirectToDecision(); return; }
     if (ROUTES[r]) navigate(r, false);
   });
   const initial = location.hash.replace("#", "");
@@ -64,7 +104,7 @@ async function boot() {
 
 /* ---------------------------------------------------------------- chrome */
 function wireChrome() {
-  $$("#nav .nav-item").forEach((btn) =>
+  $$("#nav button.nav-item[data-route]").forEach((btn) =>
     btn.addEventListener("click", () => navigate(btn.dataset.route)),
   );
 
@@ -126,8 +166,7 @@ function render() {
     kampanye: viewKampanye,
     serok: viewSerok,
     asing: viewAsing,
-    rencana: viewRencana,
-  }[state.route];
+  }[state.route] || viewRingkasan;
   view.innerHTML = fn();
   wireView();
 }
@@ -161,12 +200,13 @@ function ihsgWeek(w) {
   return { chg: (last / prev - 1) * 100, level: last };
 }
 
-function openDrawer(code) {
+function openDrawer(code, trigger = null) {
   const p = state.data.pairs.find((x) => x.code === code);
   if (!p) return;
   state.pair = code;
+  state.drawerTrigger = trigger || document.activeElement;
   const dates = state.data.dates;
-  const plan = state.data.plans[p.ticker];
+  const dec = state.decisions.get(p.ticker);
   const t = state.data.tickers[p.ticker];
 
   $("#drawer-title").textContent = `${p.broker} · ${p.ticker}`;
@@ -189,22 +229,22 @@ function openDrawer(code) {
     .map((w) => `<div class="card-row"><span>${w} · ${weekLabel(w)}</span><b class="${sign(p.weekly[w])}">${rp(p.weekly[w])}</b></div>`)
     .join("");
 
-  const planBlock = plan
-    ? `<div class="panel" style="margin-top:10px">
-        <div class="panel-head"><h2>Rencana ${esc(p.ticker)}</h2><span class="right"><span class="tag ${tagClass(plan.vonis)}">${esc(plan.vonis)}</span></span></div>
-        <div class="panel-body">
-          <dl class="kv">
-            <dt>Area beli (BOW)</dt><dd>${num(plan.entry_lo)} – ${num(plan.entry_hi)}</dd>
-            <dt>Stop loss</dt><dd class="dn">${num(plan.sl)} (${pct(plan.sl_pct)})</dd>
-            <dt>Jarak SL</dt><dd>${num(plan.atr_mult, 2)}× ATR14${plan.tightStop ? ' <span class="warn">rapat</span>' : ""}</dd>
-            <dt>TP1 / TP2</dt><dd>${num(plan.tp1)} / ${num(plan.tp2)}</dd>
-            <dt>R:R net TP1</dt><dd class="${plan.rr1 >= 1.5 ? "up" : plan.rr1 >= 1 ? "warn" : "dn"}">${num(plan.rr1, 2)}</dd>
-            <dt>R:R net TP2</dt><dd>${num(plan.rr2, 2)}</dd>
-            <dt>Harga vs net cost</dt><dd class="${(plan.extVsCost ?? 0) > 12 ? "dn" : "mut"}">${plan.extVsCost === null ? "—" : pct(plan.extVsCost)}</dd>
-          </dl>
-        </div>
-      </div>`
-    : "";
+  const decTone = dec?.rating === "A" ? "tag-acc" : dec?.rating === "B" ? "tag-warn" : dec?.rating === "D" ? "tag-dist" : "tag-neutral";
+  const decisionBlock = `<div class="panel" style="margin-top:10px">
+    <div class="panel-head"><h2>Vonis Decision Engine · ${esc(p.ticker)}</h2><span class="right">${dec ? `<span class="tag ${decTone}">Rating ${esc(dec.rating)}</span>` : '<span class="tag tag-neutral">—</span>'}</span></div>
+    <div class="panel-body">
+      ${dec ? `<dl class="kv">
+        <dt>Keputusan</dt><dd>${esc(dec.decision)}</dd>
+        <dt>Status data</dt><dd>${esc(dec.data_quality_status)} (${esc(dec.data_as_of)})</dd>
+        <dt>Flow / Fase</dt><dd>${esc(dec.flow)} / ${esc(dec.phase)}</dd>
+        <dt>Skor audit</dt><dd>${dec.score?.total == null ? "—" : `${dec.score.total}/${dec.score.max}`}</dd>
+        <dt>Blocker utama</dt><dd style="text-align:right;max-width:210px;white-space:normal">${esc(dec.whyNotBuyNow || "Lolos seluruh gerbang")}</dd>
+      </dl>` : `<p class="mut" style="margin:0 0 8px">Snapshot Decision Engine belum tersedia.</p>`}
+      <div style="margin-top:10px">
+        <a class="btn-decision" href="decision.html?ticker=${encodeURIComponent(p.ticker)}">Buka Decision &amp; Rencana ${esc(p.ticker)} →</a>
+      </div>
+    </div>
+  </div>`;
 
   $("#drawer-body").innerHTML = `
     <div class="panel">
@@ -219,7 +259,7 @@ function openDrawer(code) {
       <div class="panel-head"><h2>Net per minggu</h2></div>
       <div class="panel-body">${weekly}</div>
     </div>
-    ${planBlock}
+    ${decisionBlock}
     <div class="note" style="margin-top:12px">
       Net cost = net value ÷ (net lot × 100), bukan rata-rata tanggal. Cost di bawah harga hanya
       berarti posisi mereka profit — bukan jaminan harga naik.
@@ -232,14 +272,18 @@ function openDrawer(code) {
   $("#drawer").setAttribute("aria-hidden", "false");
   $("#scrim").dataset.open = "true";
   $$(".card, table.tbl tbody tr").forEach((n) => n.classList.toggle("is-active", n.dataset.code === code));
+  $("#drawer-close").focus();
 }
 
 function closeDrawer() {
+  const trigger = state.drawerTrigger;
   state.pair = null;
+  state.drawerTrigger = null;
   $("#drawer").dataset.open = "false";
   $("#drawer").setAttribute("aria-hidden", "true");
   $("#scrim").dataset.open = "false";
   $$(".is-active").forEach((n) => n.classList.remove("is-active"));
+  if (trigger && typeof trigger.focus === "function" && document.contains(trigger)) trigger.focus();
 }
 
 /* ---------------------------------------------------------------- view: ringkasan */
@@ -296,11 +340,11 @@ function viewRingkasan() {
         </div>
         <div class="panel-body">
           <div class="kpi-label">Akumulasi terbesar</div>
-          <div style="font-size:11px;line-height:1.5;margin-bottom:5px">
+          <div style="font-size:12px;line-height:1.5;margin-bottom:5px">
             ${accW.map((x) => `<span class="mono">${x.p.code}</span> <b class="up">${rp(x.v)}</b>`).join(" · ") || '<span class="mut">tidak ada yang dominan</span>'}
           </div>
           <div class="kpi-label">Distribusi terbesar</div>
-          <div style="font-size:11px;line-height:1.5">
+          <div style="font-size:12px;line-height:1.5">
             ${disW.map((x) => `<span class="mono">${x.p.code}</span> <b class="dn">${rp(x.v)}</b>`).join(" · ") || '<span class="mut">—</span>'}
           </div>
         </div>
@@ -663,13 +707,16 @@ function viewAsing() {
       const cells = weeks
         .map((w) => `<td class="${sign(v.weekly[w])}">${v.weekly[w] === undefined ? "—" : num(v.weekly[w])}</td>`)
         .join("");
+      const dec = state.decisions.get(t);
+      const decLabel = dec ? `<a class="tick" style="text-decoration:underline;text-underline-offset:3px" href="decision.html?ticker=${encodeURIComponent(t)}">${esc(dec.rating)} · ${esc(dec.phase)}</a>` : `<a class="mut" href="decision.html?ticker=${encodeURIComponent(t)}">Audit →</a>`;
       return `<tr>
-        <td class="l"><span class="tick">${t}</span></td>
+        <td class="l"><a class="tick" href="decision.html?ticker=${encodeURIComponent(t)}">${t}</a></td>
         ${cells}
         <td class="${sign(v.fnet)}"><b>${rp(v.fnet)}</b></td>
         <td class="${sign(v.lnet)}">${rp(v.lnet)}</td>
         <td class="${sign(v.chg)}">${pct(v.chg)}</td>
         <td>${num(v.valPerDay)}</td>
+        <td class="l">${decLabel}</td>
       </tr>`;
     })
     .join("");
@@ -691,7 +738,7 @@ function viewAsing() {
           <div class="card-row"><span>Asing</span><b class="${sign(x.fnet)}">${rp(x.fnet)}</b></div>
           <div class="card-row"><span>Lokal</span><b class="${sign(x.lnet)}">${rp(x.lnet)}</b></div>
         </div>
-        <div class="note" style="margin-top:7px;font-size:9.5px">
+        <div class="note" style="margin-top:7px">
           ${foreignBuy
             ? "Asing serok sementara lokal membuang — pola masuk awal, tapi butuh konfirmasi harga berhenti turun."
             : "Asing guyur sementara lokal menyerok — bisa serok barang murah, bisa jebakan turun. Yang membedakan: harga berhenti turun atau tidak."}
@@ -708,7 +755,7 @@ function viewAsing() {
       <span class="hint">rupiah miliar · ${weeks.length} minggu</span>
       <span class="right">${d.meta.period.start} → ${d.meta.period.end}</span></div>
     <div class="panel-body tight"><div class="tbl-wrap"><table class="tbl">
-      <thead><tr><th class="l">Ticker</th>${wHead}<th>Net asing</th><th>Net lokal</th><th>Harga</th><th>Nilai/hari</th></tr></thead>
+      <thead><tr><th class="l">Ticker</th>${wHead}<th>Net asing</th><th>Net lokal</th><th>Harga</th><th>Nilai/hari</th><th class="l">Decision</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div></div>
   </div>
@@ -722,72 +769,6 @@ function viewAsing() {
   <div class="note" style="margin-top:9px">
     Net asing/lokal berasal dari broksum agregat ticker, dihitung ulang dari data harian. Sampel ini
     ${Object.keys(d.foreign).length} ticker likuid yang dipantau — bukan seluruh pasar.
-  </div>
-  ${footerNote()}`;
-}
-
-/* ---------------------------------------------------------------- view: rencana */
-function viewRencana() {
-  const d = state.data;
-  const entries = Object.entries(d.plans);
-  const order = { ACTIONABLE: 0, WATCHLIST: 1, SPEKULATIF: 2, "WAIT & SEE": 3, "JANGAN KEJAR": 4 };
-  entries.sort((a, b) => (order[a[1].vonis] ?? 9) - (order[b[1].vonis] ?? 9) || a[0].localeCompare(b[0]));
-
-  const counts = entries.reduce((acc, [, p]) => {
-    acc[p.vonis] = (acc[p.vonis] || 0) + 1;
-    return acc;
-  }, {});
-
-  const body = entries
-    .map(([t, p]) => {
-      const rr = p.rr1;
-      const rrCls = rr >= 1.5 ? "up" : rr >= 1 ? "warn" : "dn";
-      const thin = p.lotsPer1M < 1;
-      return `<tr class="clickable" data-ticker="${t}">
-      <td class="l"><span class="tick">${t}</span> <span class="em">${p.broker ?? ""}</span></td>
-      <td>${num(p.close)}</td>
-      <td>${num(p.entryLo)} – ${num(p.entryHi)}<div class="em">band ${num(p.bandPct, 1)}%</div></td>
-      <td class="dn">${num(p.sl)}<div class="em">${pct(p.slPct)}</div></td>
-      <td>${num(p.tp1)}<div class="em">TP2 ${num(p.tp2)}</div></td>
-      <td class="${rrCls}"><b>${num(rr, 2)}</b><div class="em">RR2 ${num(p.rr2, 2)}</div></td>
-      <td>${num(p.slAtr, 2)}×${p.tightStop ? ' <span class="warn">!</span>' : ""}</td>
-      <td class="${(p.extVsCost ?? 0) > 12 ? "dn" : "mut"}">${p.extVsCost === null ? "—" : pct(p.extVsCost)}</td>
-      <td>${thin ? '<span class="dn">—</span>' : num(p.lotsPer1M)}</td>
-      <td class="l"><span class="tag ${tagClass(p.vonis)}">${esc(p.vonis)}</span></td>
-    </tr>`;
-    })
-    .join("");
-
-  const summary = Object.entries(counts)
-    .map(([k, v]) => `${kpi(k, String(v), "ticker", "")}`)
-    .join("");
-
-  return `
-  <div class="kpis">${summary}</div>
-
-  <div class="panel" style="margin-top:14px">
-    <div class="panel-head"><h2>Rencana eksekusi</h2>
-      <span class="hint">SL dari ATR14 &amp; support · R:R net dipotong fee beli 0,15% / jual 0,25%</span></div>
-    <div class="panel-body tight"><div class="tbl-wrap"><table class="tbl">
-      <thead><tr><th class="l">Ticker</th><th>Close</th><th>Area beli (BOW)</th><th>Stop loss</th>
-        <th>TP1 / TP2</th><th>R:R1 / R:R2</th><th>SL/ATR</th><th>vs cost</th>
-        <th>Lot</th><th class="l">Vonis</th></tr></thead>
-      <tbody>${body}</tbody>
-    </table></div></div>
-  </div>
-
-  <div class="note" style="margin-top:9px">
-    <b>Area beli dibatasi maksimum ${num(d.meta.bandMax, 0)}%</b> dari harga acuan. Band selebar 25% bukan rencana, itu harapan —
-    R:R yang dihitung dari batas bawah band selebar itu akan selalu tampak bagus dan tidak pernah terisi.
-    R:R dihitung dari <b>titik tengah band</b>, bukan dari batas bawah.
-  </div>
-  <div class="note">
-    <b>SPEKULATIF</b> = R:R bagus tapi struktur masih turun (di bawah MA20 atau jatuh &gt; 12% dalam 5 minggu) —
-    lawan arus, ukuran posisi wajib dipotong setengah. Tanda <span class="warn">!</span> = jarak stop di bawah 1,4× ATR, rawan kena noise.
-  </div>
-  <div class="note">
-    Kolom <b>vs cost</b> adalah pengaman anti-kejar: harga lebih dari 12% di atas net cost broker = kamu membeli di harga yang mereka jual.
-    Kolom <b>lot</b> = ukuran posisi bila kamu siap kehilangan Rp 1 juta pada stop; ganti angka risiko sesuai ukuran akunmu, jangan ganti stop-nya.
   </div>
   ${footerNote()}`;
 }
@@ -807,14 +788,14 @@ function footerNote() {
       <dt>Excess return</dt><dd>return setelah sinyal dikurangi return rata-rata saham yang sama. Ini memisahkan "sinyalnya berguna" dari "sahamnya kebetulan naik".</dd>
       <dt>Breadth</dt><dd>jumlah ticker sampel yang naik dibagi total sampel pada satu sesi. Bukan breadth seluruh pasar.</dd>
       <dt>SL/ATR</dt><dd>jarak stop dalam satuan ATR14. Di bawah 1,4× stop rawan kena noise acak; di atas 2,5× posisi jadi terlalu kecil untuk layak.</dd>
-      <dt>SPEKULATIF</dt><dd>R:R bagus tapi struktur masih turun. Lawan arus — ukuran posisi wajib dipotong setengah.</dd>
+      <dt>Decision Engine</dt><dd>Evaluasi deterministik FLOW (5 &amp; 10 sesi) → FASE → TRIGGER → RISK tersedia terpadu di halaman <a href="decision.html" style="text-decoration:underline">Decision &amp; Rencana</a>.</dd>
     </dl>
   </details>
   <div class="footer-note">
     <b>FAKTA</b> — harga OHLCV, net value/lot broker, net asing/lokal, turnover, IHSG: arsip broker summary &amp; EOD
     ${m.period.start} → ${m.period.end} (${m.period.sessions} sesi; konteks ${m.longPeriod.sessions} sesi sejak ${m.longPeriod.start}).<br>
     <b>ESTIMASI</b> — net cost, VWAP beli/jual, serapan, posisi cost di range, ATR14, MA20, level SL/TP, R:R.<br>
-    <b>OPINI/SKENARIO</b> — vonis kampanye, narasi rotasi, dan rekomendasi entry–SL–TP.<br><br>
+    <b>OPINI/SKENARIO</b> — vonis kampanye, narasi rotasi, dan audit gerbang keputusan di Decision Engine.<br><br>
     ${esc(m.disclaimer)}<br>
     Dibangun ${esc(m.generatedAt)} · sumber: ${m.sources.map(esc).join(" · ")}
   </div>`;
@@ -824,10 +805,10 @@ function footerNote() {
 function wireView() {
   $$("#view [data-code]").forEach((n) => {
     if (n.tagName === "TR" || n.classList.contains("card") || n.classList.contains("c-cell")) {
-      n.addEventListener("click", () => openDrawer(n.dataset.code));
+      n.addEventListener("click", () => openDrawer(n.dataset.code, n));
       if (n.classList.contains("card")) {
         n.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDrawer(n.dataset.code); }
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDrawer(n.dataset.code, n); }
         });
       }
     }
@@ -836,7 +817,8 @@ function wireView() {
   $$("#view [data-ticker]").forEach((n) => {
     n.addEventListener("click", () => {
       const p = state.data.pairs.find((x) => x.ticker === n.dataset.ticker && x.net24 > 0);
-      if (p) openDrawer(p.code);
+      if (p) openDrawer(p.code, n);
+      else redirectToDecision(n.dataset.ticker);
     });
   });
 

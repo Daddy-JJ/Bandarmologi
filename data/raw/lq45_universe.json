@@ -1,0 +1,21 @@
+{
+  "period": "2026-11-18..2027-01-29",
+  "source": "BEI Evaluasi Insidental LQ45 (efektif 18 Nov 2026)",
+  "lq45": [
+    "AADI", "ADMR", "ADRO", "AKRA", "AMMN",
+    "AMRT", "ANTM", "ASII", "BBCA", "BBNI",
+    "BBRI", "BBTN", "BMRI", "BRPT", "BUMI",
+    "CPIN", "DEWA", "ELSA", "EMTK", "ERAA",
+    "ESSA", "EXCL", "GGRM", "GOTO", "HRTA",
+    "ICBP", "INCO", "INDF", "INDY", "INKP",
+    "ISAT", "ITMG", "JPFA", "KLBF", "MBMA",
+    "MDKA", "MEDC", "PGAS", "PTBA", "PWON",
+    "SMGR", "TLKM", "UNTR", "UNVR", "WIFI"
+  ],
+  "core15": [
+    "AMMN", "ASII", "BBCA", "BBRI", "BMRI",
+    "BREN", "BRMS", "BRPT", "BUMI", "GOTO",
+    "ISAT", "ITMG", "MDKA", "TLKM", "UNTR"
+  ],
+  "watchBrokers": ["AK", "BK", "KZ", "YU", "ZP", "CC", "YP", "LG", "MG"]
+}

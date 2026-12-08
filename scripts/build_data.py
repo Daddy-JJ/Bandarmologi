@@ -357,19 +357,24 @@ def main() -> None:
     if os.path.exists(os.path.join(RAW, "validation.json")):
         validation = load("validation.json")
 
+    pf66 = load("pair_flows_66.json") if os.path.exists(os.path.join(RAW, "pair_flows_66.json")) else {}
+    long_dates = sorted({d for series in pf66.values() for d in series})
+    long_start = long_dates[0] if long_dates else "2026-09-04"
+    long_sessions = len(long_dates) if long_dates else 66
+
     payload = {
         "meta": {
             "generatedAt": datetime.now().astimezone().strftime("%Y-%m-%d %H:%M"),
             "dataAsOf": dates[-1],
             "period": {"start": dates[0], "end": dates[-1], "sessions": len(dates)},
-            "longPeriod": {"start": "2026-09-04", "end": dates[-1], "sessions": 66},
+            "longPeriod": {"start": long_start, "end": dates[-1], "sessions": long_sessions},
             "sampleSize": len(ticker_daily),
             "liqGate": LIQ_GATE,
             "bandMax": BAND_MAX * 100,
             "sampleNote": "Net asing/lokal harian dihitung dari broksum agregat "
                           f"{len(ticker_daily)} ticker likuid yang dipantau — bukan seluruh pasar.",
             "sources": [
-                "EODMAX broker summary (arsip 243 tanggal, terakhir 2026-12-04)",
+                f"EODMAX broker summary (arsip hingga {dates[-1]})",
                 "EODMAX EOD history OHLCV",
                 "sectors.app broker registry (is_foreign / cohort)",
             ],

@@ -1,0 +1,293 @@
+/* Radar Smart Money & LQ45 styles — inherits tokens.css, app.css, and decision.css */
+
+.radar-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.radar-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--color-muted-foreground);
+}
+
+.radar-field > span {
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.radar-field select,
+.radar-field input,
+.radar-broker-form input {
+  background: var(--color-card);
+  color: var(--color-foreground);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  min-height: 36px;
+}
+
+.radar-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-primary-sm,
+.chip-btn {
+  background: var(--color-secondary);
+  color: var(--color-foreground);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 32px;
+}
+
+.btn-primary-sm {
+  background: color-mix(in srgb, var(--flow-buy) 18%, var(--color-card));
+  border-color: color-mix(in srgb, var(--flow-buy) 48%, var(--color-border));
+}
+
+.btn-primary-sm:hover,
+.chip-btn:hover {
+  border-color: var(--color-foreground);
+}
+
+.chip-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--flow-buy) 24%, var(--color-card));
+  border-color: var(--flow-buy);
+  color: var(--flow-buy-ink);
+}
+
+.radar-live-broker {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: color-mix(in srgb, var(--color-muted) 55%, var(--color-card));
+}
+
+.radar-broker-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.radar-broker-form input {
+  width: 96px;
+  text-transform: uppercase;
+  font-family: var(--font-heading);
+}
+
+.radar-quick-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.radar-broker-out {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+}
+
+.radar-live-box {
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--color-border));
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--warn) 10%, var(--color-card));
+}
+
+.radar-table-wrap {
+  max-height: min(620px, 74vh);
+  overflow: auto;
+  padding: 10px 12px;
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.radar-table {
+  width: 100%;
+  min-width: 820px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
+}
+
+.radar-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--color-muted);
+}
+
+.radar-table th {
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-muted-foreground);
+  border-bottom: 1px solid var(--color-border);
+  padding: 8px 8px;
+  white-space: nowrap;
+}
+
+.radar-table th:has(> button) {
+  padding: 0;
+}
+
+.radar-table th > button {
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 8px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.radar-table th[aria-sort="ascending"] > button::after {
+  content: "↑";
+  color: var(--flow-buy-ink);
+}
+
+.radar-table th[aria-sort="descending"] > button::after {
+  content: "↓";
+  color: var(--flow-buy-ink);
+}
+
+.radar-table td {
+  padding: 8px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent);
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+.radar-table tbody tr:hover {
+  background: color-mix(in srgb, var(--color-muted) 55%, transparent);
+}
+
+.ticker-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ticker-link {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--color-foreground);
+  text-decoration: none;
+}
+
+.ticker-link:hover {
+  color: var(--flow-buy-ink);
+  text-decoration: underline;
+}
+
+.mini-tags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.mini-pill {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--color-border);
+  color: var(--color-muted-foreground);
+  white-space: nowrap;
+}
+
+.mini-pill.boot {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--color-border));
+  color: var(--warn-ink);
+}
+
+.mini-pill.lq45 {
+  border-color: color-mix(in srgb, var(--flow-buy) 45%, var(--color-border));
+  color: var(--flow-buy-ink);
+}
+
+.num-up { color: var(--flow-buy-ink); }
+.num-dn { color: var(--flow-sell-ink); }
+.num-mut { color: var(--color-muted-foreground); }
+
+.radar-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.radar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.radar-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+
+.radar-audit-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  color: var(--color-foreground);
+  text-decoration: none;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.radar-audit-btn:hover {
+  border-color: var(--flow-buy);
+  color: var(--flow-buy-ink);
+}
+
+@media (max-width: 960px) {
+  .radar-filters,
+  .radar-two-col {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .radar-filters,
+  .radar-two-col {
+    grid-template-columns: 1fr;
+  }
+}

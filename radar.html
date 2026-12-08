@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar Smart Money &amp; LQ45 — Bandarmology</title>
+<meta name="description" content="Radar pemindaian smart money BEI: 45 konstituen LQ45, akumulasi awal broker tick, order book OBI, kesehatan neraca Altman Z, dan ringkasan AI.">
+<meta name="color-scheme" content="dark light">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/tokens.css">
+<link rel="stylesheet" href="assets/css/app.css">
+<link rel="stylesheet" href="assets/css/decision.css">
+<link rel="stylesheet" href="assets/css/radar.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2322c55e'/><text x='16' y='23' font-size='18' font-family='monospace' font-weight='700' text-anchor='middle' fill='%23021218'>B</text></svg>">
+</head>
+<body>
+<a class="skip-link visually-hidden" href="#main-content">Lewati ke konten utama</a>
+
+<div class="app">
+  <aside class="sidebar" id="sidebar" aria-label="Navigasi utama">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">B</div>
+      <div class="brand-text">
+        <div class="brand-name">Bandarmology</div>
+        <div class="brand-sub">IDX Smart Money</div>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav">
+      <div class="nav-label">Monitor</div>
+      <a class="nav-item" href="index.html#ringkasan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 4-6"/></svg>
+        Ringkasan
+      </a>
+      <a class="nav-item" href="index.html#kalender">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
+        Kalender flow
+      </a>
+      <a class="nav-item" href="index.html#kampanye">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        Kampanye
+      </a>
+      <a class="nav-item" href="index.html#serok">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v13M7 11l5 5 5-5"/><path d="M4 21h16"/></svg>
+        Serok di bawah
+      </a>
+      <div class="nav-label">Konfirmasi</div>
+      <a class="nav-item" href="index.html#asing">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/></svg>
+        Asing vs lokal
+      </a>
+      <div class="nav-label">Radar &amp; Screener</div>
+      <a class="nav-item" href="radar.html" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v4M12 12l6-4"/></svg>
+        Radar Smart Money
+        <span class="nav-count" id="count-radar">—</span>
+      </a>
+      <div class="nav-label">Decision</div>
+      <a class="nav-item" href="decision.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>
+        Decision &amp; Rencana
+        <span class="nav-count" id="count-plan">—</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div id="side-asof">—</div>
+      <div style="margin-top:3px">Broker summary ≠ beneficial owner</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="menu-btn" aria-label="Buka navigasi" aria-controls="sidebar" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <div>
+        <h1 class="page-title" id="page-title">Radar Smart Money &amp; LQ45</h1>
+        <div class="page-sub" id="page-sub">Sensing Akumulasi Awal · LQ45 · Order Book · Tick &amp; Kesehatan Neraca</div>
+      </div>
+      <div class="topbar-actions">
+        <div class="stamp" id="stamp"><span class="dot"></span><span class="lbl">EOD</span> <b id="stamp-date">—</b></div>
+        <button class="icon-btn" id="theme-btn" aria-label="Ganti tema terang/gelap" title="Tema">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="content decision-content" id="main-content" tabindex="-1">
+      <div id="radar-status" class="desk-state" role="status">Memuat snapshot Radar Smart Money…</div>
+      <section class="kpis k5" id="radar-kpis" aria-label="Ringkasan Radar LQ45"></section>
+
+      <section class="panel sec" aria-labelledby="radar-controls-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="radar-controls-title">Filter LQ45 &amp; Sensing Akumulasi Awal</h2>
+            <div class="sub" id="radar-sources-note">Memuat metadata cutoff per sumber…</div>
+          </div>
+          <div class="radar-actions-row">
+            <button type="button" class="btn-ghost" id="btn-live-am-ob">Cek Order Book Slot AM Live</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="radar-filters" id="radar-filters">
+            <label class="radar-field">
+              <span>Universe</span>
+              <select id="filter-universe">
+                <option value="all">Semua Terpantau</option>
+                <option value="lq45">LQ45 (45 Konstituen)</option>
+                <option value="core15">Watchlist Inti (15)</option>
+                <option value="dynamic">Radar Dinamis (Non-LQ45)</option>
+              </select>
+            </label>
+            <label class="radar-field">
+              <span>Sinyal Sensing</span>
+              <select id="filter-tag">
+                <option value="all">Semua Status</option>
+                <option value="STRONG_EARLY_ACC">Akumulasi Awal Kuat</option>
+                <option value="WATCH_SMART_MONEY">Pantau Smart Money</option>
+                <option value="NEUTRAL">Netral</option>
+                <option value="DISTRIBUTION_ALERT">Waspada Distribusi</option>
+                <option value="bootstrap">Masih Bootstrap (&lt;10 sesi)</option>
+              </select>
+            </label>
+            <label class="radar-field">
+              <span>Kesehatan Neraca</span>
+              <select id="filter-health">
+                <option value="all">Semua</option>
+                <option value="aman">Altman Z Aman (&gt;2,99)</option>
+                <option value="warn">Abu-abu / Rawan (&le;2,99)</option>
+                <option value="bank">Bank / N/A</option>
+              </select>
+            </label>
+            <label class="radar-field radar-search">
+              <span>Cari Emiten / Broker</span>
+              <input id="filter-query" type="search" placeholder="Mis. ASII, ADRO, AK, KZ…" autocomplete="off">
+            </label>
+          </div>
+
+          <div class="radar-live-box" id="live-am-result" hidden></div>
+
+          <div class="radar-live-broker">
+            <form class="radar-broker-form" id="broker-scan-form">
+              <label for="broker-code-input">Lacak Broker Spesifik (Tick Live):</label>
+              <input id="broker-code-input" type="text" maxlength="6" placeholder="AK / BK / KZ" value="AK">
+              <button type="submit" class="btn-primary-sm" id="broker-scan-btn">Scan Broker di 150 Likuid</button>
+              <div class="radar-quick-chips" id="broker-quick-chips">
+                <button type="button" class="chip-btn" data-broker="AK">AK</button>
+                <button type="button" class="chip-btn" data-broker="BK">BK</button>
+                <button type="button" class="chip-btn" data-broker="KZ">KZ</button>
+                <button type="button" class="chip-btn" data-broker="YU">YU</button>
+                <button type="button" class="chip-btn" data-broker="ZP">ZP</button>
+              </div>
+            </form>
+            <div class="radar-broker-out" id="broker-scan-out" aria-live="polite"></div>
+          </div>
+
+          <div id="radar-sort-status" class="visually-hidden" role="status"></div>
+          <div tabindex="0" role="region" aria-labelledby="radar-table-caption" class="tbl-wrap radar-table-wrap">
+            <table id="radar-table" class="radar-table">
+              <caption id="radar-table-caption" class="visually-hidden">Peringkat Sensing Smart Money, Order Book, Flow Tick, dan Kesehatan Neraca LQ45 serta Radar Dinamis</caption>
+              <thead>
+                <tr>
+                  <th scope="col" data-type="text"><button type="button" commandfor="radar-table" command="--sort" aria-description="Sortable">Emiten</button></th>
+                  <th scope="col" data-type="number"><button type="button" commandfor="radar-table" command="--sort" aria-description="Sortable">Close &amp; %</button></th>
+                  <th scope="col" data-type="number" aria-sort="descending"><button type="button" commandfor="radar-table" command="--sort" aria-description="Sortable">Sensing</button></th>
+                  <th scope="col" data-type="text"><button type="button" commandfor="radar-table" command="--sort" aria-description="Sortable">Rating v1</button></th>
+                  <th scope="col" data-type="number"><button type="button" commandfor="radar-table" command="--sort" aria-description="Sortable">Asing 1D</button></th>
+                  <th scope="col" data-type="number"><button type="button" commandfor="radar-table" command="--sort" aria-description="Sortable">Tick Asing %</button></th>
+                  <th scope="col" data-type="number"><button type="button" commandfor="radar-table" command="--sort" aria-description="Sortable">OBI5 · Spread</button></th>
+                  <th scope="col" data-type="number"><button type="button" commandfor="radar-table" command="--sort" aria-description="Sortable">Neraca · PER</button></th>
+                  <th scope="col">Top Buyer EOD</th>
+                  <th scope="col">Audit</th>
+                </tr>
+              </thead>
+              <tbody id="radar-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <div class="radar-two-col">
+        <section class="panel sec" aria-labelledby="dom-brokers-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="dom-brokers-title">Broker Dominan Lintas Universe <span class="badge info">FAKTA</span></h2>
+              <div class="sub">Agregasi net buyer/seller hari EOD terbaru (kode broker ≠ beneficial owner)</div>
+            </div>
+          </div>
+          <div class="panel-body" id="dominant-brokers-body"></div>
+        </section>
+
+        <section class="panel sec" aria-labelledby="tick-pulse-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="tick-pulse-title">Denyut Tick Asing 150 Emiten Likuid <span class="badge info">FAKTA</span></h2>
+              <div class="sub" id="tick-pulse-sub">Akumulasi &amp; distribusi terbesar berdasar nilai tick selesai</div>
+            </div>
+          </div>
+          <div class="panel-body" id="tick-pulse-body"></div>
+        </section>
+      </div>
+
+      <section class="panel sec" aria-labelledby="radar-ai-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="radar-ai-title">Analisa AI — Resume &amp; Key Takeaways Radar <span class="badge unavail">OPINI</span></h2>
+            <div class="sub">On-demand · Auto-fallback gemini-4-hydrogen → 3.8-flash → 3.5-flash-lite</div>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="ai-box" id="radar-ai-box">
+            <form class="ai-form" id="radar-ai-form">
+              <label class="visually-hidden" for="radar-ai-q">Pertanyaan ke Analisa AI Radar</label>
+              <input id="radar-ai-q" type="text" maxlength="400" placeholder="Opsional: mis. Mana kandidat LQ45 paling awal akumulasi &amp; mana yang rawan likuiditas?">
+              <button type="submit" id="radar-ai-btn">Buat Resume &amp; Key Takeaways AI</button>
+            </form>
+            <div class="ai-output" id="radar-ai-out" aria-live="polite">Klik "Buat Resume &amp; Key Takeaways AI" untuk merangkum temuan Radar LQ45, Order Book, dan broker dominan.</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="scrim" id="scrim" data-open="false"></div>
+<script src="assets/js/desk-theme.js" defer></script>
+<script type="module" src="assets/js/radar.js"></script>
+</body>
+</html>
