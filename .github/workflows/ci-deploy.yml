@@ -1,0 +1,119 @@
+name: CI and Vercel Deployment
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.x"
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Run full verification suite
+        run: npm run verify
+
+      - name: Validate deterministic decision and radar snapshots
+        run: npm run build:data
+
+      - name: Check deployable static footprint budget
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          root = Path('.')
+          files = [
+              p for p in [root / 'index.html', root / 'radar.html', root / 'decision.html']
+              + list((root / 'assets').rglob('*'))
+              + [p for p in (root / 'data').glob('*.json')]
+              if p.is_file()
+          ]
+          total_kb = sum(p.stat().st_size for p in files) / 1024
+          print(f'Public static payload: {total_kb:.1f} KB across {len(files)} files')
+          assert total_kb < 2048, f'Public static payload too large: {total_kb:.1f} KB'
+          PY
+
+  deploy-preview:
+    needs: verify
+    if: github.event_name == 'pull_request' && vars.VERCEL_CI_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.x"
+          cache: npm
+      - run: npm ci
+      - run: npm install -g vercel@50
+      - run: vercel pull --yes --environment=preview
+      - run: vercel build
+      - id: deploy
+        run: echo "url=$(vercel deploy --prebuilt)" >> "$GITHUB_OUTPUT"
+      - name: Comment Preview URL on PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `Vercel Preview ready: ${{ steps.deploy.outputs.url }}`,
+            });
+
+  deploy-production:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VERCEL_CI_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.x"
+          cache: npm
+      - run: npm ci
+      - run: npm install -g vercel@50
+      - run: vercel pull --yes --environment=production
+      - run: vercel build --prod
+      - id: stage
+        run: echo "url=$(vercel deploy --prebuilt --prod --skip-domain)" >> "$GITHUB_OUTPUT"
+      - name: Smoke check staged production deployment
+        env:
+          STAGED_URL: ${{ steps.stage.outputs.url }}
+          BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          for path in / /radar /decision /data/decisions.json /data/radar.json; do
+            if [ -n "$BYPASS_SECRET" ]; then
+              code=$(curl -s -o /dev/null -w "%{http_code}" -H "x-vercel-protection-bypass: $BYPASS_SECRET" "${STAGED_URL}${path}")
+            else
+              code=$(curl -s -o /dev/null -w "%{http_code}" "${STAGED_URL}${path}")
+            fi
+            echo "${path} -> HTTP ${code}"
+            test "$code" = "200"
+          done
+      - name: Promote verified production build
+        run: vercel promote "${{ steps.stage.outputs.url }}" --yes

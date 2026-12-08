@@ -1,5 +1,8 @@
+import { getCache } from '@vercel/functions';
+
 const DEFAULT_MCP_URL = 'https://api.mesinsaham.id/mcp';
-const CACHE_TTL_MS = 15 * 60 * 1000;
+const CACHE_TTL_SECONDS = 900;
+const CACHE_TTL_MS = CACHE_TTL_SECONDS * 1000;
 const MAX_CACHE_ENTRIES = 200;
 
 export const ALLOWED_TOOLS = new Set([
@@ -35,9 +38,21 @@ export const ALLOWED_TOOLS = new Set([
 ]);
 
 const MCP_CACHE = new Map();
+const WARM_INIT_URLS = new Map();
 
 export function resetMcpCache() {
   MCP_CACHE.clear();
+  WARM_INIT_URLS.clear();
+}
+
+function getPlatformRuntimeCache(runtimeCache) {
+  if (runtimeCache !== undefined) return runtimeCache;
+  if (!process.env.VERCEL) return null;
+  try {
+    return getCache({ namespace: 'mcp' });
+  } catch {
+    return null;
+  }
 }
 
 function stableStringify(value) {
@@ -75,6 +90,40 @@ function setCachedValue(key, value, ttlMs = CACHE_TTL_MS, now = Date.now()) {
     if (oldestKey !== undefined) MCP_CACHE.delete(oldestKey);
   }
   MCP_CACHE.set(key, { value, expiresAt: now + ttlMs });
+}
+
+async function readCachedPayload(key, runtimeCache) {
+  const local = getCachedValue(key);
+  if (local) return { payload: local, source: 'HIT' };
+  const rt = getPlatformRuntimeCache(runtimeCache);
+  if (rt) {
+    try {
+      const remote = await rt.get(key);
+      if (remote && typeof remote === 'object') {
+        setCachedValue(key, remote);
+        return { payload: remote, source: 'HIT-RUNTIME' };
+      }
+    } catch {
+      // ignore ephemeral cache failures
+    }
+  }
+  return null;
+}
+
+async function writeCachedPayload(key, payload, ttlMs, toolTag, runtimeCache) {
+  setCachedValue(key, payload, ttlMs);
+  const rt = getPlatformRuntimeCache(runtimeCache);
+  if (rt) {
+    try {
+      await rt.set(key, payload, {
+        ttl: Math.max(60, Math.round(ttlMs / 1000)),
+        tags: ['mcp', toolTag],
+        name: `mcp-${toolTag}`,
+      });
+    } catch {
+      // ignore runtime cache write errors
+    }
+  }
 }
 
 export function parseMcpResponseBody(rawText, contentType = '') {
@@ -157,11 +206,30 @@ export async function invokeMcp({
   method,
   params = {},
   fetchImpl = fetch,
+  warmInit = false,
 }) {
   if (!apiKey) {
     const err = new Error('MCP_API_KEY belum dikonfigurasi di server.');
     err.status = 503;
     throw err;
+  }
+
+  if (warmInit && WARM_INIT_URLS.has(url)) {
+    const warmSession = WARM_INIT_URLS.get(url);
+    try {
+      const fast = await callMcpJsonRpc({
+        url,
+        apiKey,
+        method,
+        params,
+        id: 2,
+        sessionId: warmSession,
+        fetchImpl,
+      });
+      return fast.result;
+    } catch {
+      WARM_INIT_URLS.delete(url);
+    }
   }
 
   const init = await callMcpJsonRpc({
@@ -188,6 +256,10 @@ export async function invokeMcp({
       },
       body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
     }).catch(() => {});
+  }
+
+  if (warmInit) {
+    WARM_INIT_URLS.set(url, init.sessionId || null);
   }
 
   const res = await callMcpJsonRpc({
@@ -217,7 +289,7 @@ function extractToolText(result) {
   }
 }
 
-export async function handleMcpGet(request, { fetchImpl = fetch, ttlMs = CACHE_TTL_MS } = {}) {
+export async function handleMcpGet(request, { fetchImpl = fetch, ttlMs = CACHE_TTL_MS, runtimeCache } = {}) {
   const url = new URL(request.url);
   const action = url.searchParams.get('action') || 'status';
   const refresh = url.searchParams.get('refresh') === '1';
@@ -231,17 +303,22 @@ export async function handleMcpGet(request, { fetchImpl = fetch, ttlMs = CACHE_T
 
   const tool = action === 'tick_coverage' ? 'get_tick_coverage' : action === 'tools' ? 'tools/list' : 'get_data_coverage';
   const cacheKey = `GET:${mcpUrl}:${tool}`;
+  const cdnHeader = refresh ? 'no-store' : 'public, s-maxage=300, stale-while-revalidate=600';
+
   if (!refresh) {
-    const cached = getCachedValue(cacheKey);
-    if (cached) {
-      return Response.json({ ...cached, cached: true }, { headers: { 'X-Cache': 'HIT' } });
+    const hit = await readCachedPayload(cacheKey, runtimeCache);
+    if (hit) {
+      return Response.json(
+        { ...hit.payload, cached: true },
+        { headers: { 'X-Cache': hit.source, 'Cache-Control': cdnHeader } },
+      );
     }
   }
 
   try {
     let payload;
     if (action === 'tools') {
-      const result = await invokeMcp({ url: mcpUrl, method: 'tools/list', params: {}, fetchImpl });
+      const result = await invokeMcp({ url: mcpUrl, method: 'tools/list', params: {}, fetchImpl, warmInit: true });
       payload = { ok: true, configured: true, mcpUrl, tools: result?.tools || [], cached: false };
     } else {
       const result = await invokeMcp({
@@ -249,11 +326,12 @@ export async function handleMcpGet(request, { fetchImpl = fetch, ttlMs = CACHE_T
         method: 'tools/call',
         params: { name: tool, arguments: {} },
         fetchImpl,
+        warmInit: true,
       });
       payload = { ok: true, configured: true, mcpUrl, tool, data: extractToolText(result), cached: false };
     }
-    setCachedValue(cacheKey, payload, ttlMs);
-    return Response.json(payload, { headers: { 'X-Cache': 'MISS' } });
+    await writeCachedPayload(cacheKey, payload, ttlMs, tool, runtimeCache);
+    return Response.json(payload, { headers: { 'X-Cache': 'MISS', 'Cache-Control': cdnHeader } });
   } catch (err) {
     const status = Number(err?.status) || 502;
     console.error('MCP GET failed:', { action, status, message: err?.message });
@@ -261,7 +339,7 @@ export async function handleMcpGet(request, { fetchImpl = fetch, ttlMs = CACHE_T
   }
 }
 
-export async function handleMcpPost(request, { fetchImpl = fetch, ttlMs = CACHE_TTL_MS } = {}) {
+export async function handleMcpPost(request, { fetchImpl = fetch, ttlMs = CACHE_TTL_MS, runtimeCache } = {}) {
   let body;
   try {
     body = await request.json();
@@ -283,12 +361,12 @@ export async function handleMcpPost(request, { fetchImpl = fetch, ttlMs = CACHE_
     if (action === 'tools') {
       const cacheKey = `POST:${mcpUrl}:tools/list`;
       if (!refresh) {
-        const cached = getCachedValue(cacheKey);
-        if (cached) return Response.json({ ...cached, cached: true }, { headers: { 'X-Cache': 'HIT' } });
+        const hit = await readCachedPayload(cacheKey, runtimeCache);
+        if (hit) return Response.json({ ...hit.payload, cached: true }, { headers: { 'X-Cache': hit.source } });
       }
-      const result = await invokeMcp({ url: mcpUrl, method: 'tools/list', params: {}, fetchImpl });
+      const result = await invokeMcp({ url: mcpUrl, method: 'tools/list', params: {}, fetchImpl, warmInit: true });
       const payload = { ok: true, mcpUrl, tools: result?.tools || [], cached: false };
-      setCachedValue(cacheKey, payload, ttlMs);
+      await writeCachedPayload(cacheKey, payload, ttlMs, 'tools-list', runtimeCache);
       return Response.json(payload, { headers: { 'X-Cache': 'MISS' } });
     }
 
@@ -299,8 +377,8 @@ export async function handleMcpPost(request, { fetchImpl = fetch, ttlMs = CACHE_
     const args = normalizeToolArgs(tool, body?.arguments);
     const cacheKey = `POST:${mcpUrl}:${tool}:${stableStringify(args)}`;
     if (!refresh) {
-      const cached = getCachedValue(cacheKey);
-      if (cached) return Response.json({ ...cached, cached: true }, { headers: { 'X-Cache': 'HIT' } });
+      const hit = await readCachedPayload(cacheKey, runtimeCache);
+      if (hit) return Response.json({ ...hit.payload, cached: true }, { headers: { 'X-Cache': hit.source } });
     }
 
     const result = await invokeMcp({
@@ -308,9 +386,10 @@ export async function handleMcpPost(request, { fetchImpl = fetch, ttlMs = CACHE_
       method: 'tools/call',
       params: { name: tool, arguments: args },
       fetchImpl,
+      warmInit: true,
     });
     const payload = { ok: true, mcpUrl, tool, data: extractToolText(result), cached: false };
-    setCachedValue(cacheKey, payload, ttlMs);
+    await writeCachedPayload(cacheKey, payload, ttlMs, tool, runtimeCache);
     return Response.json(payload, { headers: { 'X-Cache': 'MISS' } });
   } catch (err) {
     const status = Number(err?.status) || 502;

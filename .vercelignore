@@ -1,4 +1,6 @@
 .git/
+.github/
+.vercel/
 .env
 .env.*
 data/raw/

@@ -405,16 +405,13 @@ function initRadarPage() {
 
   async function boot() {
     try {
-      const [radarResp, decResp] = await Promise.all([
-        fetch('data/radar.json', { cache: 'no-cache' }),
-        fetch('data/decisions.json', { cache: 'no-cache' }).catch(() => null),
-      ]);
+      const radarResp = await fetch('data/radar.json', { cache: 'no-cache' });
       if (!radarResp.ok) throw new Error(`HTTP ${radarResp.status}`);
       radarData = await radarResp.json();
-      if (decResp && decResp.ok && countPlan) {
-        const decJson = await decResp.json();
-        const aCnt = (decJson.decisions || []).filter((d) => d.rating === 'A').length;
-        const bCnt = (decJson.decisions || []).filter((d) => d.rating === 'B').length;
+      if (countPlan) {
+        const cands = radarData.candidates || [];
+        const aCnt = cands.filter((c) => c.rating === 'A').length;
+        const bCnt = cands.filter((c) => c.rating === 'B').length;
         countPlan.textContent = aCnt > 0 ? `${aCnt} A` : `${bCnt} B`;
       }
       renderStaticSections(radarData);

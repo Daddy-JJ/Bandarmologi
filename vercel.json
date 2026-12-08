@@ -4,17 +4,28 @@
   "buildCommand": null,
   "outputDirectory": null,
   "cleanUrls": true,
+  "regions": ["sin1"],
+  "functions": {
+    "api/analyze.js": {
+      "maxDuration": 30,
+      "excludeFiles": "{assets,data,docs,design-system,scripts,tests,.github,*.html}/**"
+    },
+    "api/mcp.js": {
+      "maxDuration": 20,
+      "excludeFiles": "{assets,data,docs,design-system,scripts,tests,.github,*.html}/**"
+    }
+  },
   "headers": [
     {
       "source": "/data/(dashboard|decisions|radar|layer2)\\.json",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+        { "key": "Cache-Control", "value": "public, max-age=0, s-maxage=300, stale-while-revalidate=3600" }
       ]
     },
     {
       "source": "/assets/(.*)",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+        { "key": "Cache-Control", "value": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800" }
       ]
     },
     {

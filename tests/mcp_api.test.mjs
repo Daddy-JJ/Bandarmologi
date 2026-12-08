@@ -130,6 +130,7 @@ test('handleMcpGet defaults to get_data_coverage and handleMcpPost caches identi
   try {
     const statusRes = await handleMcpGet(new Request('http://127.0.0.1:8181/api/mcp'), { fetchImpl: fakeFetch });
     assert.equal(statusRes.status, 200);
+    assert.match(statusRes.headers.get('Cache-Control') || '', /s-maxage=300/);
     const statusJson = await statusRes.json();
     assert.equal(statusJson.data.data.tool, 'get_data_coverage');
     assert.equal(callCount, 1);
@@ -154,6 +155,30 @@ test('handleMcpGet defaults to get_data_coverage and handleMcpPost caches identi
     assert.equal(res2.headers.get('X-Cache'), 'HIT');
     const json2 = await res2.json();
     assert.equal(json2.cached, true);
+    assert.equal(callCount, 2);
+
+    // Cross-instance Runtime Cache fallback hit when local Map is empty
+    resetMcpCache();
+    const sharedStore = new Map([
+      [
+        'POST:https://api.mesinsaham.id/mcp:get_fundamentals:{"symbol":"ASII"}',
+        { ok: true, tool: 'get_fundamentals', data: { data: { altman_z: 3.41 } } },
+      ],
+    ]);
+    const fakeRuntimeCache = {
+      async get(k) { return sharedStore.get(k) ?? null; },
+      async set(k, v) { sharedStore.set(k, v); },
+    };
+    const resRt = await handleMcpPost(
+      new Request('http://127.0.0.1:8181/api/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool: 'get_fundamentals', arguments: { symbol: 'ASII' } }),
+      }),
+      { fetchImpl: fakeFetch, runtimeCache: fakeRuntimeCache },
+    );
+    assert.equal(resRt.status, 200);
+    assert.equal(resRt.headers.get('X-Cache'), 'HIT-RUNTIME');
     assert.equal(callCount, 2);
   } finally {
     if (prev === undefined) delete process.env.MCP_API_KEY;
