@@ -34,6 +34,8 @@ def load_inputs(raw: Path) -> list[dict[str, Any]]:
     groups = read('ticker_daily.json', {})
     index = read('ihsg.json', {'records': []}).get('records') or []
     mcp_store = read('mcp_store.json', {})
+    universe = read('lq45_universe.json', {})
+    holidays = [str(h)[:10] for h in (universe.get('holidays') or []) if str(h).strip()]
 
     mcp_sources = mcp_store.get('sources') or {}
     mcp_tickers = mcp_store.get('tickers') or {}
@@ -162,6 +164,7 @@ def load_inputs(raw: Path) -> list[dict[str, Any]]:
                 as_of=snapshot,
                 foreign=foreign_by_ticker.get(ticker, {}),
                 ihsg=ihsg_map,
+                holidays=holidays,
             )
         )
     return out

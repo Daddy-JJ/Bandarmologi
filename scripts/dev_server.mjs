@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, normalize, resolve } from 'node:path';
+import { extname, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { POST as analyzePost } from '../api/analyze.js';
@@ -22,6 +22,7 @@ const MIME = {
 };
 
 const BLOCKED_PREFIXES = ['/data/raw', '/tests', '/scripts', '/docs', '/design-system', '/node_modules', '/api'];
+const BLOCKED_FILES = new Set(['/package.json', '/package-lock.json', '/vercel.json', '/AGENTS.md', '/README.md']);
 
 function loadEnvFile(filename) {
   const path = resolve(ROOT, filename);
@@ -72,23 +73,32 @@ async function sendWebResponse(res, webResp) {
   res.end(buf);
 }
 
-function resolveStaticPath(pathname) {
-  let clean = pathname;
+export function resolveStaticPath(pathname) {
+  if (typeof pathname !== 'string' || pathname.includes('\0')) return null;
+  let clean;
+  try {
+    clean = decodeURIComponent(pathname.split('?')[0].split('#')[0]).replaceAll('\\', '/');
+  } catch {
+    return null;
+  }
   if (clean === '/') clean = '/index.html';
   else if (clean === '/decision') clean = '/decision.html';
   else if (clean === '/radar') clean = '/radar.html';
 
-  const normalized = normalize(clean).replace(/^(\.\.[/\\])+/, '');
-  if (normalized.split(/[/\\]/).some((seg) => seg.startsWith('.'))) return null;
-  if (BLOCKED_PREFIXES.some((prefix) => normalized.replaceAll('\\', '/').startsWith(prefix))) return null;
+  const normalized = posix.normalize(clean.startsWith('/') ? clean : `/${clean}`);
+  if (normalized === '/..' || normalized.startsWith('/../')) return null;
+  if (normalized.split('/').some((seg) => seg.startsWith('.') && seg.length > 0)) return null;
+  if (BLOCKED_FILES.has(normalized)) return null;
+  if (BLOCKED_PREFIXES.some((prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`))) return null;
 
-  const fullPath = resolve(ROOT, '.' + normalized);
-  if (!fullPath.startsWith(ROOT)) return null;
+  const fullPath = resolve(ROOT, normalized.slice(1));
+  if (!fullPath.startsWith(ROOT + sep)) return null;
   if (!existsSync(fullPath) || statSync(fullPath).isDirectory()) return null;
   return fullPath;
 }
 
-const server = createServer(async (req, res) => {
+export function createDevServer() {
+  return createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${HOST}:${PORT}`);
   if (url.pathname === '/api/analyze') {
     if (req.method !== 'POST') {
@@ -137,9 +147,13 @@ const server = createServer(async (req, res) => {
     return;
   }
   res.end(readFileSync(filePath));
-});
+  });
+}
 
-server.listen(PORT, HOST, () => {
-  console.log(`Bandarmology local dev server listening on http://${HOST}:${PORT}`);
-  console.log(`Gemini API key configured: ${Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)}`);
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const server = createDevServer();
+  server.listen(PORT, HOST, () => {
+    console.log(`Bandarmology local dev server listening on http://${HOST}:${PORT}`);
+    console.log(`Gemini API key configured: ${Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)}`);
+  });
+}

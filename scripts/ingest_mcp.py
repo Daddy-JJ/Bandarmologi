@@ -78,6 +78,154 @@ def _merge_prices(existing: list[dict[str, Any]], incoming: list[dict[str, Any]]
     return [by_date[d] for d in sorted(by_date)[-120:]]
 
 
+def _sync_ticker_prices(ticker: str, tentry: dict[str, Any], eod_date: str | None, can_call, safe_call) -> int:
+    if not can_call():
+        return 0
+    existing_prices = tentry.get('prices') or []
+    if not existing_prices or max((b.get('date', '') for b in existing_prices), default='') < (eod_date or ''):
+        p_res = safe_call('get_daily_prices', {'symbol': ticker, 'limit': 95})
+        if p_res and isinstance(p_res.get('data'), list):
+            tentry['prices'] = _merge_prices(existing_prices, p_res['data'])
+            return 1
+    return 0
+
+
+def _sync_ticker_trades(
+    ticker: str,
+    tentry: dict[str, Any],
+    broker_trades_until: str | None,
+    legacy_flow_dates: dict[str, set[str]],
+    can_call,
+    safe_call,
+) -> int:
+    if not can_call() or not broker_trades_until:
+        return 0
+    if broker_trades_until in legacy_flow_dates.get(ticker, set()):
+        return 0
+    trades_map = tentry.setdefault('brokerTrades', {})
+    if broker_trades_until not in trades_map:
+        tr_res = safe_call('get_broker_trades', {'symbol': ticker, 'date': broker_trades_until, 'limit': 40})
+        if tr_res and isinstance(tr_res.get('data'), list):
+            trades_map[broker_trades_until] = tr_res['data']
+            return 1
+    return 0
+
+
+def _sync_ticker_orderbook(ticker: str, tentry: dict[str, Any], ob_eod_date: str | None, can_call, safe_call) -> int:
+    if not can_call() or not ob_eod_date:
+        return 0
+    if (tentry.get('orderbook') or {}).get('trade_date') != ob_eod_date or not tentry.get('orderbook', {}).get('bid'):
+        ob_res = safe_call('get_orderbook', {'symbol': ticker, 'date': ob_eod_date, 'slot': 'EOD'})
+        if ob_res and isinstance(ob_res.get('data'), dict) and ob_res['data'].get('ada'):
+            tentry['orderbook'] = ob_res['data']
+            return 1
+    return 0
+
+
+def _sync_ticker_fundamentals(ticker: str, tentry: dict[str, Any], now_dt: datetime, now_iso: str, can_call, safe_call) -> int:
+    if not can_call() or _fresh_within_days(tentry.get('fundamentalsSyncedAt'), 7, now_dt):
+        return 0
+    f_res = safe_call('get_fundamentals', {'symbol': ticker})
+    if f_res and isinstance(f_res.get('data'), dict):
+        tentry['fundamentals'] = f_res['data']
+        tentry['fundamentalsSyncedAt'] = now_iso
+    cf_res = safe_call('get_cash_flow', {'symbol': ticker, 'limit': 1})
+    if cf_res and isinstance(cf_res.get('data'), list):
+        tentry['cashFlow'] = cf_res['data']
+    div_res = safe_call('get_dividend_history', {'symbol': ticker, 'limit': 5})
+    if div_res and isinstance(div_res.get('data'), list):
+        tentry['dividends'] = div_res['data']
+    return 1 if (f_res or cf_res or div_res) else 0
+
+
+def hydrate_universe(
+    *,
+    universe: dict[str, Any],
+    store: dict[str, Any],
+    legacy_prices: dict[str, Any],
+    legacy_flow_dates: dict[str, set[str]],
+    eod_date: str | None,
+    broker_trades_until: str | None,
+    ob_eod_date: str | None,
+    now_dt: datetime,
+    now_iso: str,
+    hydrate_tickers: int,
+    can_call,
+    safe_call,
+) -> int:
+    """Hydrate Core15 depth-first (prices, trades, orderbook) before widening into remaining LQ45."""
+    hydrated = 0
+    tickers_store = store.setdefault('tickers', {})
+    lq45 = list(universe.get('lq45') or [])
+    core15 = list(universe.get('core15') or [])
+    core_set = set(core15)
+    ordered_universe = core15 + [t for t in lq45 if t not in core_set]
+    work_universe = ordered_universe[:hydrate_tickers]
+    core_work = [t for t in work_universe if t in core_set]
+    rest_work = [t for t in work_universe if t not in core_set]
+
+    for ticker in core_work:
+        tentry = tickers_store.setdefault(ticker, {})
+        if not tentry.get('prices') and ticker in legacy_prices:
+            tentry['prices'] = _merge_prices([], legacy_prices[ticker])
+
+    # Tier 1: complete Core15 daily price, brokerTrades, and EOD orderbook first so top watchlist never starves
+    for ticker in core_work:
+        if not can_call():
+            return hydrated
+        tentry = tickers_store.setdefault(ticker, {})
+        hydrated += _sync_ticker_prices(ticker, tentry, eod_date, can_call, safe_call)
+        hydrated += _sync_ticker_trades(ticker, tentry, broker_trades_until, legacy_flow_dates, can_call, safe_call)
+        hydrated += _sync_ticker_orderbook(ticker, tentry, ob_eod_date, can_call, safe_call)
+
+    # Tier 2: ensure remaining LQ45 tickers get daily prices (1 call/ticker) before 3-call weekly fundamentals
+    for ticker in rest_work:
+        if not can_call():
+            return hydrated
+        hydrated += _sync_ticker_prices(ticker, tickers_store.setdefault(ticker, {}), eod_date, can_call, safe_call)
+
+    # Tier 3: Core15 fundamentals (7-day TTL), then remaining LQ45 trades, fundamentals, and orderbook
+    for ticker in core_work:
+        if not can_call():
+            return hydrated
+        hydrated += _sync_ticker_fundamentals(ticker, tickers_store.setdefault(ticker, {}), now_dt, now_iso, can_call, safe_call)
+
+    for ticker in rest_work:
+        if not can_call():
+            return hydrated
+        hydrated += _sync_ticker_trades(ticker, tickers_store.setdefault(ticker, {}), broker_trades_until, legacy_flow_dates, can_call, safe_call)
+
+    for ticker in rest_work:
+        if not can_call():
+            return hydrated
+        hydrated += _sync_ticker_fundamentals(ticker, tickers_store.setdefault(ticker, {}), now_dt, now_iso, can_call, safe_call)
+
+    for ticker in rest_work:
+        if not can_call() or not ob_eod_date:
+            return hydrated
+        hydrated += _sync_ticker_orderbook(ticker, tickers_store.setdefault(ticker, {}), ob_eod_date, can_call, safe_call)
+
+    recent_dates = [r['date'] for r in (store.get('ihsg') or []) if r.get('date') and r['date'] <= (broker_trades_until or '9999-12-31')][-12:]
+    recent_dates_desc = list(reversed(recent_dates))
+    if can_call() and recent_dates_desc:
+        boot_list = [t for t in rest_work if len((tickers_store.get(t) or {}).get('brokerTrades') or {}) < 10]
+        boot_list.sort(key=lambda t: len((tickers_store.get(t) or {}).get('brokerTrades') or {}))
+        for ticker in boot_list:
+            if not can_call():
+                break
+            trades_map = tickers_store.setdefault(ticker, {}).setdefault('brokerTrades', {})
+            for d in recent_dates_desc:
+                if not can_call() or len(trades_map) >= 10:
+                    break
+                if d in trades_map:
+                    continue
+                tr_res = safe_call('get_broker_trades', {'symbol': ticker, 'date': d, 'limit': 35})
+                if tr_res and isinstance(tr_res.get('data'), list):
+                    trades_map[d] = tr_res['data']
+                    hydrated += 1
+    return hydrated
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--max-calls', type=int, default=50, help='Maximum MCP calls for this ingest run.')
@@ -233,93 +381,21 @@ def main() -> None:
         # Checkpoint global scans right away
         _write_json(STORE_PATH, store)
 
-        # 3. Incremental Per-Ticker Hydration (Core15 + Full 45 LQ45)
-        tickers_store = store.setdefault('tickers', {})
-        lq45 = list(universe.get('lq45') or [])
-        core15 = list(universe.get('core15') or [])
-        ordered_universe = core15 + [t for t in lq45 if t not in set(core15)]
-
-        for ticker in core15:
-            tentry = tickers_store.setdefault(ticker, {})
-            if not tentry.get('prices') and ticker in legacy_prices:
-                tentry['prices'] = _merge_prices([], legacy_prices[ticker])
-
-        recent_dates = [r['date'] for r in (store.get('ihsg') or []) if r.get('date') and r['date'] <= (broker_trades_until or '9999-12-31')][-12:]
-        recent_dates_desc = list(reversed(recent_dates))
-        work_universe = ordered_universe[: args.hydrate_tickers]
-
-        # Stage A: ensure every ticker in universe has 90-day daily prices first (1 call/ticker)
-        for ticker in work_universe:
-            if not can_call():
-                break
-            tentry = tickers_store.setdefault(ticker, {})
-            existing_prices = tentry.get('prices') or []
-            if not existing_prices or max((b.get('date', '') for b in existing_prices), default='') < (eod_date or ''):
-                p_res = safe_call('get_daily_prices', {'symbol': ticker, 'limit': 95})
-                if p_res and isinstance(p_res.get('data'), list):
-                    tentry['prices'] = _merge_prices(existing_prices, p_res['data'])
-                    hydrated += 1
-
-        # Stage B: fetch latest EOD brokerTrades for tickers missing broker_trades_until (skip if already archived for that date)
-        for ticker in work_universe:
-            if not can_call():
-                break
-            if broker_trades_until and broker_trades_until in legacy_flow_dates.get(ticker, set()):
-                continue
-            trades_map = tickers_store.setdefault(ticker, {}).setdefault('brokerTrades', {})
-            if broker_trades_until and broker_trades_until not in trades_map:
-                tr_res = safe_call('get_broker_trades', {'symbol': ticker, 'date': broker_trades_until, 'limit': 40})
-                if tr_res and isinstance(tr_res.get('data'), list):
-                    trades_map[broker_trades_until] = tr_res['data']
-                    hydrated += 1
-
-        # Stage C: fetch fundamentals + cash_flow + dividend_history (7-day TTL)
-        for ticker in work_universe:
-            if not can_call():
-                break
-            tentry = tickers_store.setdefault(ticker, {})
-            if not _fresh_within_days(tentry.get('fundamentalsSyncedAt'), 7, now_dt):
-                f_res = safe_call('get_fundamentals', {'symbol': ticker})
-                if f_res and isinstance(f_res.get('data'), dict):
-                    tentry['fundamentals'] = f_res['data']
-                    tentry['fundamentalsSyncedAt'] = now_iso
-                cf_res = safe_call('get_cash_flow', {'symbol': ticker, 'limit': 1})
-                if cf_res and isinstance(cf_res.get('data'), list):
-                    tentry['cashFlow'] = cf_res['data']
-                div_res = safe_call('get_dividend_history', {'symbol': ticker, 'limit': 5})
-                if div_res and isinstance(div_res.get('data'), list):
-                    tentry['dividends'] = div_res['data']
-                if f_res or cf_res or div_res:
-                    hydrated += 1
-
-        # Stage D: 10-level EOD orderbook detail for Core15 first, then LQ45
-        for ticker in work_universe:
-            if not can_call() or not ob_eod_date:
-                break
-            tentry = tickers_store.setdefault(ticker, {})
-            if (tentry.get('orderbook') or {}).get('trade_date') != ob_eod_date or not tentry.get('orderbook', {}).get('bid'):
-                ob_res = safe_call('get_orderbook', {'symbol': ticker, 'date': ob_eod_date, 'slot': 'EOD'})
-                if ob_res and isinstance(ob_res.get('data'), dict) and ob_res['data'].get('ada'):
-                    tentry['orderbook'] = ob_res['data']
-                    hydrated += 1
-
-        # Stage E: backfill historical brokerTrades toward 10 sessions for bootstrapping LQ45
-        if can_call() and recent_dates_desc:
-            boot_list = [t for t in work_universe if t not in set(core15) and len((tickers_store.get(t) or {}).get('brokerTrades') or {}) < 10]
-            boot_list.sort(key=lambda t: len((tickers_store.get(t) or {}).get('brokerTrades') or {}))
-            for ticker in boot_list:
-                if not can_call():
-                    break
-                trades_map = tickers_store.setdefault(ticker, {}).setdefault('brokerTrades', {})
-                for d in recent_dates_desc:
-                    if not can_call() or len(trades_map) >= 10:
-                        break
-                    if d in trades_map:
-                        continue
-                    tr_res = safe_call('get_broker_trades', {'symbol': ticker, 'date': d, 'limit': 35})
-                    if tr_res and isinstance(tr_res.get('data'), list):
-                        trades_map[d] = tr_res['data']
-                        hydrated += 1
+        # 3. Incremental Per-Ticker Hydration (Core15 depth-first + remaining LQ45)
+        hydrated += hydrate_universe(
+            universe=universe,
+            store=store,
+            legacy_prices=legacy_prices,
+            legacy_flow_dates=legacy_flow_dates,
+            eod_date=eod_date,
+            broker_trades_until=broker_trades_until,
+            ob_eod_date=ob_eod_date,
+            now_dt=now_dt,
+            now_iso=now_iso,
+            hydrate_tickers=args.hydrate_tickers,
+            can_call=can_call,
+            safe_call=safe_call,
+        )
     finally:
         store['quota'] = client.last_quota
         _write_json(STORE_PATH, store)

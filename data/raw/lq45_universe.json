@@ -17,5 +17,6 @@
     "BREN", "BRMS", "BRPT", "BUMI", "GOTO",
     "ISAT", "ITMG", "MDKA", "TLKM", "UNTR"
   ],
-  "watchBrokers": ["AK", "BK", "KZ", "YU", "ZP", "CC", "YP", "LG", "MG"]
+  "watchBrokers": ["AK", "BK", "KZ", "YU", "ZP", "CC", "YP", "LG", "MG"],
+  "holidays": []
 }

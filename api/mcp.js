@@ -39,10 +39,43 @@ export const ALLOWED_TOOLS = new Set([
 
 const MCP_CACHE = new Map();
 const WARM_INIT_URLS = new Map();
+const MCP_RATE_BUCKETS = new Map();
+const RATE_WINDOW_MS = 60_000;
+const DEFAULT_RATE_LIMIT = 30;
 
 export function resetMcpCache() {
   MCP_CACHE.clear();
   WARM_INIT_URLS.clear();
+  MCP_RATE_BUCKETS.clear();
+}
+
+function getClientIp(request) {
+  const fwd = request.headers.get('x-forwarded-for');
+  if (fwd) return fwd.split(',')[0].trim() || 'unknown';
+  return request.headers.get('x-real-ip') || 'local';
+}
+
+function checkRateLimit(request, limit = DEFAULT_RATE_LIMIT, now = Date.now()) {
+  if (!limit || limit <= 0) return null;
+  const ip = getClientIp(request);
+  const recent = (MCP_RATE_BUCKETS.get(ip) || []).filter((ts) => now - ts < RATE_WINDOW_MS);
+  if (recent.length >= limit) {
+    MCP_RATE_BUCKETS.set(ip, recent);
+    return Response.json(
+      { ok: false, error: 'Terlalu banyak permintaan ke proxy MCP. Coba lagi sebentar.' },
+      { status: 429, headers: { 'Retry-After': '60' } },
+    );
+  }
+  recent.push(now);
+  MCP_RATE_BUCKETS.set(ip, recent);
+  return null;
+}
+
+function isAuthorizedRefresh(request, wantRefresh) {
+  if (!wantRefresh) return false;
+  const token = process.env.MCP_REFRESH_TOKEN;
+  if (!token) return false;
+  return request.headers.get('x-mcp-refresh-token') === token;
 }
 
 function getPlatformRuntimeCache(runtimeCache) {
@@ -227,7 +260,10 @@ export async function invokeMcp({
         fetchImpl,
       });
       return fast.result;
-    } catch {
+    } catch (err) {
+      const status = Number(err?.status) || 0;
+      const isSessionExpired = status === 401 || status === 404 || /session/i.test(String(err?.message || ''));
+      if (!isSessionExpired) throw err;
       WARM_INIT_URLS.delete(url);
     }
   }
@@ -289,10 +325,16 @@ function extractToolText(result) {
   }
 }
 
-export async function handleMcpGet(request, { fetchImpl = fetch, ttlMs = CACHE_TTL_MS, runtimeCache } = {}) {
+export async function handleMcpGet(
+  request,
+  { fetchImpl = fetch, ttlMs = CACHE_TTL_MS, runtimeCache, rateLimitMax = DEFAULT_RATE_LIMIT } = {},
+) {
+  const blocked = checkRateLimit(request, rateLimitMax);
+  if (blocked) return blocked;
+
   const url = new URL(request.url);
   const action = url.searchParams.get('action') || 'status';
-  const refresh = url.searchParams.get('refresh') === '1';
+  const refresh = isAuthorizedRefresh(request, url.searchParams.get('refresh') === '1');
   const mcpUrl = process.env.MCP_SERVER_URL || DEFAULT_MCP_URL;
   if (!process.env.MCP_API_KEY) {
     return Response.json(
@@ -339,7 +381,13 @@ export async function handleMcpGet(request, { fetchImpl = fetch, ttlMs = CACHE_T
   }
 }
 
-export async function handleMcpPost(request, { fetchImpl = fetch, ttlMs = CACHE_TTL_MS, runtimeCache } = {}) {
+export async function handleMcpPost(
+  request,
+  { fetchImpl = fetch, ttlMs = CACHE_TTL_MS, runtimeCache, rateLimitMax = DEFAULT_RATE_LIMIT } = {},
+) {
+  const blocked = checkRateLimit(request, rateLimitMax);
+  if (blocked) return blocked;
+
   let body;
   try {
     body = await request.json();
@@ -348,7 +396,7 @@ export async function handleMcpPost(request, { fetchImpl = fetch, ttlMs = CACHE_
   }
 
   const action = body?.action || 'call';
-  const refresh = Boolean(body?.refresh);
+  const refresh = isAuthorizedRefresh(request, Boolean(body?.refresh));
   const mcpUrl = process.env.MCP_SERVER_URL || DEFAULT_MCP_URL;
   if (!process.env.MCP_API_KEY) {
     return Response.json(

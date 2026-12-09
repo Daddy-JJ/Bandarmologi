@@ -163,6 +163,28 @@ def test_mixed_regime_low_rr_and_no_row_vs_flat():
     assert gap_out['data_quality_status'] == 'insufficient'
     assert gap_out['rating'] == 'D'
 
+    # Trailing missing session marks stock stale/D but preserves prior 24 bars (close/ATR/phase)
+    lagging_bars = bars[:-1]
+    lag_out = evaluate('LAG', lagging_bars, flows[:-1], days, days[-1], days[-1] + 'T19:00:00+07:00')
+    assert lag_out['data_quality_status'] == 'stale'
+    assert lag_out['rating'] == 'D'
+    assert lag_out['fact']['lastClose'] == lagging_bars[-1]['close']
+    assert lag_out['risk']['atr14'] is not None
+
+
+def test_exchange_holidays_prevent_false_staleness():
+    # Evaluate on Friday 2026-12-25 (Christmas weekday holiday) with snapshot on 2026-12-24
+    days = bdays(end_str='2026-12-24', count=30)
+    bars = [bar(d, 1000, 1020, 990, 1010, 10_000_000) for d in days]
+    flows = [dict(date=d, brokerCode='AB', brokerOrigin='foreign', buyVolume=120, sellVolume=20,
+                  buyValue=12_000_000, sellValue=2_000_000) for d in days]
+    no_holiday = evaluate('HOL', bars, flows, days, '2026-12-24', '2026-12-25T19:00:00+07:00')
+    assert no_holiday['data_quality_status'] == 'stale'
+
+    with_holiday = evaluate('HOL', bars, flows, days, '2026-12-24', '2026-12-25T19:00:00+07:00', holidays=['2026-12-25'])
+    assert with_holiday['data_quality_status'] != 'stale'
+    assert with_holiday['rating'] == 'B'
+
 
 def test_future_leakage_tick_boundaries_and_contract_rejection():
     days = bdays(count=30)

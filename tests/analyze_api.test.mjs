@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildAnalysisPrompt, compactDecision, FALLBACK_MODELS, handleAnalyzePost, POST } from '../api/analyze.js';
+import { buildAnalysisPrompt, buildRadarPrompt, compactDecision, FALLBACK_MODELS, handleAnalyzePost, PER_MODEL_TIMEOUT_MS, POST } from '../api/analyze.js';
 
 const SAMPLE_DECISION = {
   ticker: 'ASII',
@@ -151,4 +151,20 @@ test('handleAnalyzePost falls back from 503 primary model to Free Tier Flash mod
     if (prevModel === undefined) delete process.env.GEMINI_MODEL;
     else process.env.GEMINI_MODEL = prevModel;
   }
+});
+
+test('PER_MODEL_TIMEOUT_MS stays within serverless budget and buildRadarPrompt bounds oversized payloads', () => {
+  assert.ok(PER_MODEL_TIMEOUT_MS <= 7500, `Expected <= 7500ms, got ${PER_MODEL_TIMEOUT_MS}`);
+  const hugeRadar = {
+    dataAsOf: '2026-12-08',
+    topCandidates: Array.from({ length: 120 }, (_, i) => ({
+      ticker: `T${i}`,
+      sensingScore: 80,
+      extraBlob: 'X'.repeat(500),
+    })),
+  };
+  const prompt = buildRadarPrompt(hugeRadar, 'Apa rekomendasi utama?');
+  assert.ok(prompt.length < 6000, `Prompt should be bounded, got ${prompt.length}`);
+  assert.match(prompt, /T0/);
+  assert.doesNotMatch(prompt, /T99/);
 });

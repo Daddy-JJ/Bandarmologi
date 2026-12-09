@@ -176,9 +176,11 @@ def _tick(p):
 def evaluate(ticker: str, bars: Sequence[PriceBar], flows: Sequence[BrokerFlowDaily], sessions: Sequence[str],
              as_of: str, evaluated_at: str, foreign: Mapping[str,float | None] | None=None,
              ihsg: Mapping[str,float | None] | None=None,
-             source: Sequence[str] | None=None) -> dict[str, Any]:
+             source: Sequence[str] | None=None,
+             holidays: Sequence[str] | None=None) -> dict[str, Any]:
     """A actionable, B watchlist, C avoid, D insufficient/stale. Optional series map dates to IDR/close."""
     src = [str(s) for s in source if str(s).strip()] if source else ['EODMAX']
+    holiday_set = {str(h)[:10] for h in (holidays or ()) if str(h).strip()}
     wib = timezone(timedelta(hours=7))
     def stamp(s):
         ts = datetime.fromisoformat(s)
@@ -189,10 +191,10 @@ def evaluate(ticker: str, bars: Sequence[PriceBar], flows: Sequence[BrokerFlowDa
     days = [d for d in calendar if d<=day]
     active = set(days)
     cutoff = now.date()-timedelta(days=int(now.hour<18))
-    stale = any(day<d<=cutoff.isoformat() for d in calendar)
+    stale = any(day<d<=cutoff.isoformat() and d not in holiday_set for d in calendar)
     cursor = datetime.fromisoformat(max(calendar,default=day)).date()+timedelta(days=1)
     while not stale and cursor<=cutoff:
-        stale = cursor.weekday()<5
+        stale = cursor.weekday()<5 and cursor.isoformat() not in holiday_set
         cursor += timedelta(days=1)
     warnings = ['Asal broker adalah metadata perantara, bukan identitas, asal klien, atau kepemilikan investor.']
     prices,buckets,seen,rejected,future_skipped = {},defaultdict(dict),set(),0,0
@@ -236,9 +238,14 @@ def evaluate(ticker: str, bars: Sequence[PriceBar], flows: Sequence[BrokerFlowDa
     bs = []
     for d in reversed(days):
         if d not in prices:
+            if not bs:
+                continue
             break
         bs.append(prices[d])
     bs.reverse()
+    if days and days[-1] not in prices and bs:
+        stale = True
+        warnings.append(f'Harga {ticker} tertinggal dari sesi pasar terbaru ({days[-1]}).')
     if len(bs) < len(prices):
         warnings.append(f'Gap tanggal membatasi deret harga kontigu menjadi {len(bs)} dari {len(prices)} sesi.')
     c = bs[-1]['close'] if bs else None

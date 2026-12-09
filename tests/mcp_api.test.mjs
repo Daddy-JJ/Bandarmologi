@@ -185,3 +185,145 @@ test('handleMcpGet defaults to get_data_coverage and handleMcpPost caches identi
     else process.env.MCP_API_KEY = prev;
   }
 });
+
+test('refresh bypass requires MCP_REFRESH_TOKEN and per-IP rate limiting returns 429', async () => {
+  resetMcpCache();
+  let callCount = 0;
+  const fakeFetch = async (_url, init) => {
+    const reqBody = JSON.parse(init.body);
+    if (reqBody.method === 'initialize') {
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { serverInfo: { name: 'mesinsaham-data' } } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    callCount += 1;
+    return new Response(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        result: { content: [{ type: 'text', text: JSON.stringify({ data: { calls: callCount } }) }] },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+  };
+
+  const prevKey = process.env.MCP_API_KEY;
+  const prevRefresh = process.env.MCP_REFRESH_TOKEN;
+  process.env.MCP_API_KEY = 'dummy-key';
+  process.env.MCP_REFRESH_TOKEN = 'secret-refresh-token';
+
+  try {
+    const prime = await handleMcpPost(
+      new Request('http://127.0.0.1:8181/api/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.10' },
+        body: JSON.stringify({ tool: 'get_orderbook', arguments: { symbol: 'BBCA' } }),
+      }),
+      { fetchImpl: fakeFetch },
+    );
+    assert.equal(prime.status, 200);
+    assert.equal(callCount, 1);
+
+    // Unauthenticated refresh=true must NOT bypass cache or burn MCP quota
+    const unauthRefresh = await handleMcpPost(
+      new Request('http://127.0.0.1:8181/api/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.10' },
+        body: JSON.stringify({ tool: 'get_orderbook', arguments: { symbol: 'BBCA' }, refresh: true }),
+      }),
+      { fetchImpl: fakeFetch },
+    );
+    assert.equal(unauthRefresh.status, 200);
+    assert.equal(unauthRefresh.headers.get('X-Cache'), 'HIT');
+    assert.equal(callCount, 1);
+
+    // Matching x-mcp-refresh-token header bypasses cache cleanly
+    const authRefresh = await handleMcpPost(
+      new Request('http://127.0.0.1:8181/api/mcp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-forwarded-for': '203.0.113.10',
+          'x-mcp-refresh-token': 'secret-refresh-token',
+        },
+        body: JSON.stringify({ tool: 'get_orderbook', arguments: { symbol: 'BBCA' }, refresh: true }),
+      }),
+      { fetchImpl: fakeFetch },
+    );
+    assert.equal(authRefresh.status, 200);
+    assert.equal(authRefresh.headers.get('X-Cache'), 'MISS');
+    assert.equal(callCount, 2);
+
+    // Per-IP rate limit blocks burst requests cleanly
+    const limited = await handleMcpPost(
+      new Request('http://127.0.0.1:8181/api/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.10' },
+        body: JSON.stringify({ tool: 'get_orderbook', arguments: { symbol: 'BBCA' } }),
+      }),
+      { fetchImpl: fakeFetch, rateLimitMax: 2 },
+    );
+    assert.equal(limited.status, 429);
+  } finally {
+    if (prevKey === undefined) delete process.env.MCP_API_KEY;
+    else process.env.MCP_API_KEY = prevKey;
+    if (prevRefresh === undefined) delete process.env.MCP_REFRESH_TOKEN;
+    else process.env.MCP_REFRESH_TOKEN = prevRefresh;
+  }
+});
+
+test('invokeMcp does not re-initialize warm session on 400/429 upstream errors', async () => {
+  resetMcpCache();
+  let initCalls = 0;
+  let toolCalls = 0;
+  const fakeFetch = async (_url, init) => {
+    const reqBody = JSON.parse(init.body);
+    if (reqBody.method === 'initialize') {
+      initCalls += 1;
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { serverInfo: { name: 'mesinsaham-data' } } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json', 'mcp-session-id': 'warm-sess-1' },
+      });
+    }
+    if (reqBody.method === 'notifications/initialized') {
+      return new Response('', { status: 202 });
+    }
+    toolCalls += 1;
+    if (toolCalls === 1) {
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: 2, result: { ok: true } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    return new Response(JSON.stringify({ error: { message: 'Terlalu banyak permintaan' } }), {
+      status: 429,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+
+  await invokeMcp({
+    url: 'https://api.mesinsaham.id/mcp',
+    apiKey: 'secret',
+    method: 'tools/call',
+    params: { name: 'get_data_coverage', arguments: {} },
+    fetchImpl: fakeFetch,
+    warmInit: true,
+  });
+  assert.equal(initCalls, 1);
+
+  await assert.rejects(
+    () =>
+      invokeMcp({
+        url: 'https://api.mesinsaham.id/mcp',
+        apiKey: 'secret',
+        method: 'tools/call',
+        params: { name: 'get_orderbook', arguments: { symbol: 'ASII' } },
+        fetchImpl: fakeFetch,
+        warmInit: true,
+      }),
+    (err) => err.status === 429,
+  );
+  // Warm session must NOT trigger a second initialize on HTTP 429
+  assert.equal(initCalls, 1);
+});

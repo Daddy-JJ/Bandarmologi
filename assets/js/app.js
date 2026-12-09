@@ -3,7 +3,7 @@
    Vanilla ESM, tanpa build step: bisa dibuka langsung atau di-host statis.
    ========================================================================== */
 
-import { num, rp, pct, cell, dow, dmy, dayOnly, monthShort, sign, tagClass, esc, sparkline, flowBars, divergeBars } from "./lib.js";
+import { num, rp, pct, cell, dow, dmy, dayOnly, monthShort, sign, tagClass, esc, flowBars, divergeBars, sortDesc, sortWeeksDesc, renderIhsgChart, renderBreadthChart } from "./lib.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -213,7 +213,7 @@ function openDrawer(code, trigger = null) {
   $("#drawer-sub").innerHTML = `${esc(p.brokerName)} · <span class="tag ${tagClass(p.verdict)}">${esc(p.verdict)}</span>`;
 
   const rows = [
-    ["Net 24 sesi", `<b class="${sign(p.net24)}">${rp(p.net24)}</b>`],
+    [`Net ${dates.length} sesi`, `<b class="${sign(p.net24)}">${rp(p.net24)}</b>`],
     ["Net 66 sesi (3 bln)", `<b class="${sign(p.net66)}">${rp(p.net66)}</b>`],
     ["Hari net beli", `${p.buyDays}/${p.buyDays + p.sellDays} (${p.buyRatio}%)`],
     ["Net cost (est.)", num(p.netCost)],
@@ -225,7 +225,7 @@ function openDrawer(code, trigger = null) {
     ["Posisi cost di range", p.costPos === null ? "—" : `${num(p.costPos)}%`],
   ];
 
-  const weekly = Object.keys(state.data.weeks)
+  const weekly = sortWeeksDesc(state.data.weeks)
     .map((w) => `<div class="card-row"><span>${w} · ${weekLabel(w)}</span><b class="${sign(p.weekly[w])}">${rp(p.weekly[w])}</b></div>`)
     .join("");
 
@@ -301,26 +301,26 @@ function viewRingkasan() {
 
   // Net asing/lokal TANPA filter tanda: ini flow agregat, bukan "jumlah yang beli".
   // Menjumlahkan hanya pasangan positif adalah artefak seleksi, bukan flow pasar.
-  const fSum = d.breadth.reduce((a, b) => a + b.foreignNet, 0);
-  const lSum = d.breadth.reduce((a, b) => a + b.localNet, 0);
-  const gSum = d.breadth.reduce((a, b) => a + b.govNet, 0);
+  const fHas = d.breadth.some((b) => typeof b.foreignNet === "number");
+  const lHas = d.breadth.some((b) => typeof b.localNet === "number");
+  const gHas = d.breadth.some((b) => typeof b.govNet === "number");
+  const fSum = fHas ? d.breadth.reduce((a, b) => a + (typeof b.foreignNet === "number" ? b.foreignNet : 0), 0) : null;
+  const lSum = lHas ? d.breadth.reduce((a, b) => a + (typeof b.localNet === "number" ? b.localNet : 0), 0) : null;
+  const gSum = gHas ? d.breadth.reduce((a, b) => a + (typeof b.govNet === "number" ? b.govNet : 0), 0) : null;
   const lastB = d.breadth[d.breadth.length - 1];
 
   const topAcc = [...d.pairs].sort((a, b) => b.score.score - a.score.score).slice(0, 6);
   const dis = [...d.pairs].filter((p) => p.net24 < 0).sort((a, b) => a.net24 - b.net24);
 
-  const ihSeries = dates.map((x) => d.ihsg[x].close);
-  const breadthSeries = d.breadth.map((b) => (b.total ? (b.ups / b.total) * 100 : 0));
-
   const kpis = `<div class="kpis k5">
     ${kpi("IHSG", num(ih.close, 1), `${pct(ihRet)} sejak ${dmy(first)}`, sign(ihRet))}
-    ${kpi("Net asing 24 sesi", rp(fSum), "agregat sampel, bertanda", sign(fSum))}
-    ${kpi("Net lokal 24 sesi", rp(lSum), `pemerintah <b class="${sign(gSum)}">${rp(gSum)}</b>`, sign(lSum))}
+    ${kpi(`Net asing ${dates.length} sesi`, rp(fSum), "agregat sampel, bertanda", sign(fSum))}
+    ${kpi(`Net lokal ${dates.length} sesi`, rp(lSum), `pemerintah <b class="${sign(gSum)}">${rp(gSum)}</b>`, sign(lSum))}
     ${kpi("Breadth sesi terakhir", `${lastB.ups}/${lastB.total}`, `sampel ${lastB.total} ticker`, "plain")}
     ${kpi("Pasangan distribusi", `${dist.length}/${d.pairs.length}`, dist.map((p) => p.code).join(" · ") || "—", "plain")}
   </div>`;
 
-  const weekly = Object.keys(d.weeks)
+  const weekly = sortWeeksDesc(d.weeks)
     .map((w) => {
       const iw = ihsgWeek(w);
       const accW = d.pairs
@@ -411,18 +411,14 @@ function viewRingkasan() {
 
   <div class="grid-2" style="margin-top:14px">
     <div class="panel">
-      <div class="panel-head"><h2>IHSG</h2><span class="hint">${dmy(dates[0])} – ${dmy(last)}</span>
-        <span class="right ${sign(ihRet)}">${pct(ihRet)}</span></div>
-      <div class="panel-body">${sparkline(ihSeries, { w: 320, h: 64, color: ihRet >= 0 ? "var(--flow-buy)" : "var(--flow-sell)" })}
-        <div class="bars-x" style="margin-top:3px"><span>min ${num(Math.min(...ihSeries), 0)}</span><span>${dmy(dates[0])} → ${dmy(last)}</span><span>maks ${num(Math.max(...ihSeries), 0)}</span></div>
-      </div>
+      <div class="panel-head"><h2>IHSG &amp; Net Asing</h2><span class="hint">${dmy(dates[0])} – ${dmy(last)} · ${dates.length} sesi</span>
+        <span class="right"><b class="mono">${num(ih.close, 1)}</b> <b class="${sign(ihRet)}">${pct(ihRet)}</b> <span class="mut">· hari ini</span> <span class="${sign(ih.chg)}">${pct(ih.chg, 2)}</span></span></div>
+      <div class="panel-body">${renderIhsgChart(dates, d.ihsg, d.breadth)}</div>
     </div>
     <div class="panel">
-      <div class="panel-head"><h2>Breadth sampel</h2><span class="hint">% ticker naik per sesi</span>
-        <span class="right">${d.meta.sampleSize} ticker</span></div>
-      <div class="panel-body">${sparkline(breadthSeries, { w: 320, h: 64, color: "var(--color-muted-foreground)" })}
-        <div class="bars-x" style="margin-top:3px"><span>0%</span><span>rerata ${num(breadthSeries.reduce((a, b) => a + b, 0) / breadthSeries.length, 0)}%</span><span>100%</span></div>
-      </div>
+      <div class="panel-head"><h2>Breadth sampel</h2><span class="hint">% ticker naik (skala 0–100%)</span>
+        <span class="right">terakhir <b class="${lastB.ups * 2 >= lastB.total ? "up" : "dn"}">${lastB.ups}/${lastB.total}</b> (${d.meta.sampleSize} ticker)</span></div>
+      <div class="panel-body">${renderBreadthChart(dates, d.breadth)}</div>
     </div>
   </div>
 
@@ -432,7 +428,7 @@ function viewRingkasan() {
     <div class="sec-head"><h2>Skor setup tertinggi</h2>
       <span class="hint">0–10 sesuai skill bandarmologi: konsistensi, VWAP, struktur, serapan, aktor, likuiditas</span></div>
     <div class="panel"><div class="panel-body tight"><div class="tbl-wrap"><table class="tbl">
-      <thead><tr><th class="l">Pasangan</th><th class="l">Skor</th><th>Net 24h</th><th>Hari beli</th><th>Net cost</th><th>vs harga</th><th class="l">Vonis</th></tr></thead>
+      <thead><tr><th class="l">Pasangan</th><th class="l">Skor</th><th>Net ${dates.length}h</th><th>Hari beli</th><th>Net cost</th><th>vs harga</th><th class="l">Vonis</th></tr></thead>
       <tbody>${scoreRows}</tbody>
     </table></div></div></div>
   </div>
@@ -461,7 +457,7 @@ function viewRingkasan() {
 /* ---------------------------------------------------------------- view: kalender */
 function viewKalender() {
   const d = state.data;
-  const dates = d.dates;
+  const dates = sortDesc(d.dates);
   let pairs = d.pairs;
 
   if (state.calFilter === "acc") pairs = pairs.filter((p) => p.net24 > 0);
@@ -589,6 +585,8 @@ function viewKampanye() {
     )
     .join("");
 
+  const nSess = d.meta?.period?.sessions ?? d.dates.length;
+  const netColLabel = `Net ${nSess}h`;
   const cards = rows
     .map((p) => {
       const pos = p.costPos;
@@ -601,7 +599,7 @@ function viewKampanye() {
         <div class="card-name">${esc(p.brokerName)}</div>
         <span class="tag ${tagClass(p.verdict)}">${esc(p.verdict)}</span>
         <div class="card-rows" style="margin-top:7px">
-          <div class="card-row"><span>Net 24h</span><b class="${sign(p.net24)}">${rp(p.net24)}</b></div>
+          <div class="card-row"><span>${netColLabel}</span><b class="${sign(p.net24)}">${rp(p.net24)}</b></div>
           <div class="card-row"><span>Net 66h</span><b class="${sign(p.net66)}">${rp(p.net66)}</b></div>
           <div class="card-row"><span>Hari beli</span><b>${p.buyDays}/${p.buyDays + p.sellDays}</b></div>
           <div class="card-row"><span>Net cost</span><b>${num(p.netCost)}</b></div>
@@ -623,7 +621,7 @@ function viewKampanye() {
     <div class="panel-body tight"><div class="tbl-wrap"><table class="tbl">
       <thead><tr>
         <th class="l">Pasangan</th><th>Origin</th><th class="l">Vonis</th>
-        ${th("net24", "Net 24h")}${th("net66", "Net 66h")}${th("buyDays", "Hari beli")}
+        ${th("net24", netColLabel)}${th("net66", "Net 66h")}${th("buyDays", "Hari beli")}
         ${th("netCost", "Net cost")}${th("unreal", "vs cost")}${th("absorp", "Serapan")}
         ${th("corr", "Korelasi")}${th("costPos", "Posisi cost")}
       </tr></thead>
@@ -637,7 +635,7 @@ function viewKampanye() {
   </div>
 
   <div class="note" style="margin-top:10px">
-    <b>Net 66h</b> memberi konteks durasi: posisi yang sudah dibangun sejak lama bisa tampak "baru masuk" di jendela 24 sesi.
+    <b>Net 66h</b> memberi konteks durasi: posisi yang sudah dibangun sejak lama bisa tampak "baru masuk" di jendela ${nSess} sesi.
     <b>Serapan</b> = net mereka ÷ total turnover saham; di bawah 1% artinya broker ini bukan penentu harga.
   </div>
   ${footerNote()}`;
@@ -680,7 +678,7 @@ function viewSerok() {
     <div class="panel-head"><h2>Cost broker vs harga terakhir</h2>
       <span class="hint">urut dari yang paling di bawah pasar</span></div>
     <div class="panel-body tight"><div class="tbl-wrap"><table class="tbl">
-      <thead><tr><th class="l">Pasangan</th><th>Origin</th><th>Net 24h</th><th>Hari beli</th>
+      <thead><tr><th class="l">Pasangan</th><th>Origin</th><th>Net ${d.dates.length}h</th><th>Hari beli</th>
         <th>Net cost</th><th>Close</th><th>Cost vs harga</th><th>Serapan</th><th class="l">Status</th></tr></thead>
       <tbody>${body}</tbody>
     </table></div></div>
@@ -782,8 +780,8 @@ function footerNote() {
       <dt>Net cost</dt><dd>net value ÷ (net lot × 100). Perkiraan harga rata-rata posisi broker, bukan harga entry pertama. Semakin sering broker transaksi dua arah, semakin kasar angkanya.</dd>
       <dt>VWAP beli / jual</dt><dd>harga rata-rata sisi beli dan sisi jual. VWAP beli ≥ VWAP jual berarti broker menambah posisi; sebaliknya berarti churning.</dd>
       <dt>Serapan</dt><dd>net value broker ÷ total turnover saham pada periode. Di bawah 1% berarti broker ini bukan penentu harga — penumpang, bukan penggerak.</dd>
-      <dt>Hari beli</dt><dd>jumlah sesi dengan net beli dari total sesi aktif. 24/24 berarti tidak pernah net jual sekali pun.</dd>
-      <dt>Vonis</dt><dd><b>Akumulator sejati</b> = ≥70% hari beli, net material, VWAP beli ≥ jual, cost di bawah harga. <b>Serok saat lemah</b> = korelasi negatif dengan harga tapi konsisten beli. <b>Dua arah / turnover</b> = hari beli dan jual berimbang, bukan sinyal. <b>Distribusi</b> = net jual sepanjang periode. <b>Rotasi / keluar</b> = net 66 sesi masih beli besar tapi 24 sesi terakhir sudah jual.</dd>
+      <dt>Hari beli</dt><dd>jumlah sesi dengan net beli dari total sesi aktif. ${m.period.sessions}/${m.period.sessions} berarti tidak pernah net jual sekali pun.</dd>
+      <dt>Vonis</dt><dd><b>Akumulator sejati</b> = ≥70% hari beli, net material, VWAP beli ≥ jual, cost di bawah harga. <b>Serok saat lemah</b> = korelasi negatif dengan harga tapi konsisten beli. <b>Dua arah / turnover</b> = hari beli dan jual berimbang, bukan sinyal. <b>Distribusi</b> = net jual sepanjang periode. <b>Rotasi / keluar</b> = net 66 sesi masih beli besar tapi ${m.period.sessions} sesi terakhir sudah jual.</dd>
       <dt>Lead-lag</dt><dd>korelasi net flow hari ini dengan return beberapa hari ke depan. Mendekati nol berarti flow hari ini tidak bisa dipakai menebak harga besok.</dd>
       <dt>Excess return</dt><dd>return setelah sinyal dikurangi return rata-rata saham yang sama. Ini memisahkan "sinyalnya berguna" dari "sahamnya kebetulan naik".</dd>
       <dt>Breadth</dt><dd>jumlah ticker sampel yang naik dibagi total sampel pada satu sesi. Bukan breadth seluruh pasar.</dd>
@@ -849,6 +847,73 @@ function wireView() {
       }, 220);
     });
   }
+
+  wireRingkasanCharts();
+}
+
+function wireRingkasanCharts() {
+  const hits = $$('.mkt-hit[data-chart-group="ringkasan"]');
+  if (!hits.length) return;
+  const maxIdx = Math.max(...hits.map((h) => Number(h.dataset.idx) || 0));
+  let pinnedIdx = maxIdx;
+
+  const syncIdx = (idx, focusChart = null) => {
+    const safeIdx = Math.max(0, Math.min(maxIdx, idx));
+    hits.forEach((h) => {
+      const hIdx = Number(h.dataset.idx);
+      const active = hIdx === safeIdx;
+      h.dataset.active = String(active);
+      h.tabIndex = active ? 0 : -1;
+      if (active) {
+        const readout = $(`[data-readout="${h.dataset.chart}"]`);
+        if (readout && h.dataset.readoutText) readout.textContent = h.dataset.readoutText;
+      }
+    });
+    if (focusChart) {
+      const target = $(`.mkt-hit[data-chart="${focusChart}"][data-idx="${safeIdx}"]`);
+      if (target) target.focus();
+    }
+  };
+
+  $$(".mkt-chart-svg").forEach((svg) => {
+    svg.addEventListener("pointerover", (e) => {
+      const hit = e.target.closest?.(".mkt-hit");
+      if (hit) syncIdx(Number(hit.dataset.idx));
+    });
+    svg.addEventListener("click", (e) => {
+      const hit = e.target.closest?.(".mkt-hit");
+      if (!hit) return;
+      pinnedIdx = Number(hit.dataset.idx);
+      syncIdx(pinnedIdx);
+    });
+    svg.addEventListener("focusin", (e) => {
+      const hit = e.target.closest?.(".mkt-hit");
+      if (hit) syncIdx(Number(hit.dataset.idx));
+    });
+    svg.addEventListener("mouseleave", () => syncIdx(pinnedIdx));
+    svg.addEventListener("keydown", (e) => {
+      const hit = e.target.closest?.(".mkt-hit");
+      if (!hit) return;
+      const idx = Number(hit.dataset.idx);
+      const chart = hit.dataset.chart;
+      let next = null;
+      if (e.key === "ArrowRight") next = Math.min(maxIdx, idx + 1);
+      else if (e.key === "ArrowLeft") next = Math.max(0, idx - 1);
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = maxIdx;
+      else if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        pinnedIdx = idx;
+        syncIdx(pinnedIdx);
+        return;
+      }
+      if (next !== null) {
+        e.preventDefault();
+        pinnedIdx = next;
+        syncIdx(next, chart);
+      }
+    });
+  });
 }
 
 boot();

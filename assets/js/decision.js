@@ -1,6 +1,6 @@
 'use strict';
 
-import { esc } from './lib.js';
+import { callMcpTool, esc, fmtIDR, fmtPct, fmtPrice, sortDesc } from './lib.js';
 
 const numFmt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 const intFmt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
@@ -55,19 +55,9 @@ function scalar(v) {
   return String(v);
 }
 
-export const fmtPrice = (v) => (typeof v === 'number' && Number.isFinite(v) ? `Rp ${intFmt.format(Math.round(v))}` : '—');
+export { fmtIDR, fmtPct, fmtPrice };
 export const fmtLot = (v) => (typeof v === 'number' && Number.isFinite(v) ? `${intFmt.format(Math.round(v))} lot` : '—');
-export const fmtPct = (v) => (typeof v === 'number' && Number.isFinite(v) ? `${v > 0 ? '+' : ''}${numFmt.format(v)}%` : '—');
 export const fmtRR = (v) => (typeof v === 'number' && Number.isFinite(v) ? `${numFmt.format(v)} R` : '—');
-export function fmtIDR(v) {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
-  const abs = Math.abs(v);
-  const sgn = v < 0 ? '−' : v > 0 ? '+' : '';
-  if (abs >= 1e12) return `${sgn}Rp ${numFmt.format(abs / 1e12)} T`;
-  if (abs >= 1e9) return `${sgn}Rp ${numFmt.format(abs / 1e9)} M`;
-  if (abs >= 1e6) return `${sgn}Rp ${numFmt.format(abs / 1e6)} jt`;
-  return `${sgn}Rp ${intFmt.format(Math.round(abs))}`;
-}
 
 const PHASE_LABELS = {
   unclassified: 'Belum terklasifikasi',
@@ -1003,8 +993,7 @@ function brokerCalendarSection(cal) {
       head.append(th);
     });
     const body = table.createTBody();
-    for (let i = 0; i < rawDates.length; i += 1) {
-      const d = rawDates[i];
+    for (const d of sortDesc(rawDates)) {
       const tr = body.insertRow();
       const rh = el('th', d);
       rh.scope = 'row';
@@ -1155,17 +1144,6 @@ function campaignsSection(list) {
   return panel('Statistik kampanye broker', { tag: 'ESTIMASI', hint: `${items.length} broker tercatat` }, note, tablist, tableHost);
 }
 
-async function callMcpTool(tool, args = {}) {
-  const resp = await fetch('/api/mcp', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ tool, arguments: args }),
-  });
-  const json = await resp.json().catch(() => ({}));
-  if (!resp.ok || !json.ok) throw new Error(json.error || `HTTP ${resp.status}`);
-  return json;
-}
-
 function renderLiveMcpPanels(ticker, liveState, liveBox) {
   liveBox.hidden = false;
   const blocks = [];
@@ -1183,9 +1161,9 @@ function renderLiveMcpPanels(ticker, liveState, liveBox) {
     const topBuyers = Array.isArray(tf.net_beli)
       ? tf.net_beli.slice(0, 4).map((b) => `${b.broker || b.broker_code || b.kode || '—'} (${fmtIDR(b.net_rp)})`).join(', ')
       : '';
-    const ofiRows = Array.isArray(intradayOfi?.data) ? intradayOfi.data : [];
+    const ofiRows = sortDesc(Array.isArray(intradayOfi?.data) ? intradayOfi.data : [], (r) => r?.mulai);
     const ofiTotal = intradayOfi?.ofi_total_rp;
-    const largeRows = Array.isArray(largeTrades) ? largeTrades : [];
+    const largeRows = sortDesc(Array.isArray(largeTrades) ? largeTrades : [], (r) => r?.ts || r?.jam);
 
     let html = `<div style="margin-top:6px"><strong>Intraday Tick &amp; OFI Live (per ${esc(tickDateUsed)}${esc(cachedNote || '')}):</strong> `
       + `Transaksi ${intFmt.format(tf.transaksi || 0)} · Top-5 Beli ${tf.porsi_top5_beli_pct != null ? `${numFmt.format(tf.porsi_top5_beli_pct)}%` : '—'} · `
@@ -1225,7 +1203,7 @@ function layer2ContextSection(ticker, l2, globalSources) {
   const sense = l2.sensing;
   const boot = l2.bootstrapStatus;
   const srcs = l2.sources || globalSources || {};
-  const divs = Array.isArray(l2.dividends) ? l2.dividends : [];
+  const divs = sortDesc(Array.isArray(l2.dividends) ? l2.dividends : [], (d) => d?.ex_date);
   const topBrokers = l2.topBrokersToday || {};
 
   const grid = el('div', null, 'layer2-grid');
@@ -1315,7 +1293,7 @@ function layer2ContextSection(ticker, l2, globalSources) {
         ]);
         const fd = fRes.data?.data || {};
         const cf = cfRes.data?.data?.[0] || {};
-        const dv = dRes.data?.data || [];
+        const dv = sortDesc(dRes.data?.data || [], (d) => d?.ex_date);
         const zona = fd.altman_z == null ? 'N/A (Bank/Unknown)' : fd.altman_z > 2.99 ? `AMAN (${numFmt.format(fd.altman_z)})` : fd.altman_z >= 1.81 ? `ABU-ABU (${numFmt.format(fd.altman_z)})` : `RAWAN (${numFmt.format(fd.altman_z)})`;
         const cur = layer2LiveCache.get(ticker) || {};
         cur.fundamentals = { ...fd, cash: cf.cash, net_debt: cf.net_debt, fcf_ttm: cf.fcf_ttm, altman_zona: zona };
@@ -1464,7 +1442,7 @@ function aiAnalystSection(d, isStale, layer2Entry) {
     e.preventDefault();
     const question = input.value.trim();
     const live = layer2LiveCache.get(d.ticker);
-    const cacheKey = `${key}|${Boolean(live?.tickBundle)}|${Boolean(live?.amOrderbook)}|${question}`;
+    const cacheKey = `${key}|${Boolean(live?.tickBundle)}|${Boolean(live?.amOrderbook)}|${Boolean(live?.fundamentals)}|${question}`;
     if (aiCache.has(cacheKey)) {
       out.classList.remove('desk-muted');
       out.textContent = aiCache.get(cacheKey);
@@ -1654,12 +1632,13 @@ function initDecisionPage() {
   function renderDynamicTicker(ticker, l2Entry) {
     activeTicker = ticker;
     const sources = layer2Payload?.sources || {};
-    const asOf = sources.eodDate || layer2Payload?.dataAsOf || new Date().toISOString().slice(0, 10);
+    const asOf = sources.eodDate || layer2Payload?.dataAsOf || null;
+    const asOfLabel = asOf || '—';
     const stampDate = $('stamp-date');
     const sideAsof = $('side-asof');
     const stampEl = $('stamp');
-    if (stampDate) stampDate.textContent = asOf;
-    if (sideAsof) sideAsof.textContent = `EOD ${asOf} (Radar Dinamis)`;
+    if (stampDate) stampDate.textContent = asOfLabel;
+    if (sideAsof) sideAsof.textContent = asOf ? `EOD ${asOf} (Radar Dinamis)` : 'EOD — (Radar Dinamis)';
     stampEl?.classList.remove('is-stale');
 
     const sense = l2Entry?.sensing || {};
@@ -1675,7 +1654,7 @@ function initDecisionPage() {
       ['Rating v1', '—', 'Belum masuk 10-sesi v1'],
       ['Bootstrap', `${boot.observedFlowSessions ?? 0}/${boot.requiredFlowSessions ?? 10}`, 'Sesi broker flow'],
       ['Sensing Awal', sense.sensingScore != null ? `${sense.sensingScore}/100` : '—', sense.sensingTag || 'NEUTRAL'],
-      ['Cut-off Data', asOf, `Tick ${sources.tickDate || '—'}`],
+      ['Cut-off Data', asOfLabel, `Tick ${sources.tickDate || '—'}`],
     ];
     for (const [label, value, foot] of kpis) {
       const cell = el('div', null, 'kpi');

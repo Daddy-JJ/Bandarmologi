@@ -160,11 +160,42 @@ export function buildAnalysisPrompt(decision, question = '', layer2 = null) {
   return parts.join('\n');
 }
 
+export function compactRadar(radar) {
+  if (!radar || typeof radar !== 'object') return {};
+  const pickCandidate = (c) => {
+    if (!c || typeof c !== 'object') return null;
+    const out = {};
+    for (const k of [
+      'ticker', 'name', 'sector', 'sensingScore', 'tag', 'category', 'status',
+      'close', 'chg1d', 'flow5d', 'flow10d', 'foreign5d', 'obi5', 'spreadBps',
+      'altmanZ', 'perTtm', 'topBroker', 'why', 'warning',
+    ]) {
+      if (c[k] !== undefined) out[k] = c[k];
+    }
+    if (!Object.keys(out).length && c.symbol) out.symbol = c.symbol;
+    return out;
+  };
+  const out = {};
+  for (const [k, v] of Object.entries(radar)) {
+    if (Array.isArray(v)) {
+      out[k] = v.slice(0, 15).map((item) => (item && typeof item === 'object' ? pickCandidate(item) : item));
+    } else if (typeof v === 'string') {
+      out[k] = v.slice(0, 300);
+    } else if (v == null || typeof v === 'number' || typeof v === 'boolean') {
+      out[k] = v;
+    } else if (typeof v === 'object') {
+      out[k] = Object.fromEntries(Object.entries(v).slice(0, 20));
+    }
+  }
+  return out;
+}
+
 export function buildRadarPrompt(radar, question = '') {
   const q = typeof question === 'string' ? question.trim().slice(0, 400) : '';
+  const serialized = JSON.stringify(compactRadar(radar)).slice(0, 12000);
   return [
     `SNAPSHOT RADAR SMART MONEY & LQ45 (dataAsOf=${radar?.dataAsOf || 'unknown'}):`,
-    JSON.stringify(radar),
+    serialized,
     q ? `\nPERTANYAAN PENGGUNA:\n${q}` : '\nBerikan Key Takeaways utama dari hasil scan Smart Money, LQ45, Order Book, dan aliran broker tick hari ini.',
   ].join('\n');
 }
@@ -190,7 +221,27 @@ function isRetryableError(err) {
   return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
 }
 
-const PER_MODEL_TIMEOUT_MS = 9000;
+export const PER_MODEL_TIMEOUT_MS = 7500;
+const ANALYZE_RATE_BUCKETS = new Map();
+const ANALYZE_RATE_WINDOW_MS = 60_000;
+const DEFAULT_ANALYZE_RATE_LIMIT = 20;
+
+function checkAnalyzeRateLimit(request, limit = DEFAULT_ANALYZE_RATE_LIMIT, now = Date.now()) {
+  if (!limit || limit <= 0) return null;
+  const fwd = request.headers.get('x-forwarded-for');
+  const ip = (fwd ? fwd.split(',')[0].trim() : null) || request.headers.get('x-real-ip') || 'local';
+  const recent = (ANALYZE_RATE_BUCKETS.get(ip) || []).filter((ts) => now - ts < ANALYZE_RATE_WINDOW_MS);
+  if (recent.length >= limit) {
+    ANALYZE_RATE_BUCKETS.set(ip, recent);
+    return Response.json(
+      { error: 'Terlalu banyak permintaan analisa AI. Coba lagi dalam 1 menit.' },
+      { status: 429, headers: { 'Retry-After': '60' } },
+    );
+  }
+  recent.push(now);
+  ANALYZE_RATE_BUCKETS.set(ip, recent);
+  return null;
+}
 
 async function withTimeout(promise, ms, label) {
   let timer;
@@ -209,7 +260,13 @@ async function withTimeout(promise, ms, label) {
   }
 }
 
-export async function handleAnalyzePost(request, { createInteraction = null, timeoutMs = PER_MODEL_TIMEOUT_MS } = {}) {
+export async function handleAnalyzePost(
+  request,
+  { createInteraction = null, timeoutMs = PER_MODEL_TIMEOUT_MS, rateLimitMax = DEFAULT_ANALYZE_RATE_LIMIT } = {},
+) {
+  const limited = checkAnalyzeRateLimit(request, rateLimitMax);
+  if (limited) return limited;
+
   let body;
   try {
     body = await request.json();

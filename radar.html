@@ -105,15 +105,18 @@
         </div>
         <div class="panel-body">
           <div class="radar-filters" id="radar-filters">
-            <label class="radar-field">
-              <span>Universe</span>
+            <div class="radar-field">
+              <div class="radar-field-head">
+                <label for="filter-universe">Universe</label>
+                <button type="button" class="radar-inline-btn" id="btn-edit-watchlist">Atur Watchlist</button>
+              </div>
               <select id="filter-universe">
                 <option value="all">Semua Terpantau</option>
                 <option value="lq45">LQ45 (45 Konstituen)</option>
                 <option value="core15">Watchlist Inti (15)</option>
                 <option value="dynamic">Radar Dinamis (Non-LQ45)</option>
               </select>
-            </label>
+            </div>
             <label class="radar-field">
               <span>Sinyal Sensing</span>
               <select id="filter-tag">
@@ -140,6 +143,7 @@
             </label>
           </div>
 
+          <div class="radar-live-box" id="watchlist-extra-note" hidden></div>
           <div class="radar-live-box" id="live-am-result" hidden></div>
 
           <div class="radar-live-broker">
@@ -225,6 +229,56 @@
     </main>
   </div>
 </div>
+
+<dialog id="watchlist-dialog" class="wl-dialog" closedby="any" aria-labelledby="watchlist-dialog-title">
+  <div class="wl-dialog-inner">
+    <div class="wl-dialog-head">
+      <div>
+        <h1 id="watchlist-dialog-title">Atur Watchlist Inti</h1>
+        <p class="wl-sub">Tambah atau hapus emiten pilihan Anda untuk filter Universe <b>Watchlist Inti</b>.</p>
+      </div>
+      <button type="button" class="icon-btn" id="wl-close-btn" aria-label="Tutup dialog Watchlist Inti">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <form id="wl-add-form" class="wl-add-form">
+      <label class="visually-hidden" for="wl-add-input">Tambah kode emiten BEI</label>
+      <input id="wl-add-input" type="text" list="wl-ticker-suggestions" placeholder="Tambah emiten (mis. ANTM, ADRO, PGAS)…" autocomplete="off" autofocus>
+      <datalist id="wl-ticker-suggestions"></datalist>
+      <button type="submit" class="btn-primary-sm">Tambah</button>
+    </form>
+    <div id="wl-feedback" class="wl-feedback" role="status"></div>
+
+    <div class="wl-section">
+      <div class="wl-list-head">
+        <span>Saran cepat dari kandidat terpantau</span>
+      </div>
+      <div id="wl-quick-picks" class="wl-quick-picks"></div>
+    </div>
+
+    <div class="wl-section">
+      <div class="wl-list-head">
+        <span id="wl-count-lbl">Daftar aktif (15 emiten)</span>
+        <span class="num-mut">Klik × untuk menghapus</span>
+      </div>
+      <ul id="wl-chip-list" class="wl-chip-list"></ul>
+    </div>
+
+    <p class="wl-help">Tersimpan di browser Anda (langsung aktif di Vercel maupun lokal). Untuk menjadikan default permanen saat ingest MCP Python, salin JSON <code>core15</code> ke <code>data/raw/lq45_universe.json</code> lalu jalankan <code>npm run build:data</code>.</p>
+
+    <div class="wl-dialog-foot">
+      <div class="wl-foot-left">
+        <button type="button" class="btn-ghost" id="wl-reset-btn">Reset Default</button>
+        <button type="button" class="btn-ghost" id="wl-copy-btn">Salin JSON core15</button>
+      </div>
+      <div class="wl-foot-right">
+        <button type="button" class="btn-ghost" id="wl-cancel-btn">Batal</button>
+        <button type="button" class="btn-primary-sm" id="wl-save-btn">Simpan &amp; Terapkan</button>
+      </div>
+    </div>
+  </div>
+</dialog>
 
 <div class="scrim" id="scrim" data-open="false"></div>
 <script src="assets/js/desk-theme.js" defer></script>

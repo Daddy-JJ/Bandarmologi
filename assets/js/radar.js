@@ -1,4 +1,4 @@
-import { esc, num } from './lib.js';
+import { callMcpTool, esc, fmtIDR, fmtPct, fmtPrice, num } from './lib.js';
 
 const SENSING_META = {
   STRONG_EARLY_ACC: { label: 'Akumulasi Kuat', tone: 'good' },
@@ -10,24 +10,53 @@ const SENSING_META = {
 
 const radarAiCache = new Map();
 const collator = new Intl.Collator('id', { numeric: true, sensitivity: 'base' });
+export const WATCHLIST_STORAGE_KEY = 'bd-radar-core-watchlist-v1';
 
-function fmtIDR(v) {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
-  const abs = Math.abs(v);
-  const sgn = v < 0 ? '−' : v > 0 ? '+' : '';
-  if (abs >= 1e12) return `${sgn}Rp ${num(abs / 1e12, 2)} T`;
-  if (abs >= 1e9) return `${sgn}Rp ${num(abs / 1e9, 1)} M`;
-  if (abs >= 1e6) return `${sgn}Rp ${num(abs / 1e6, 0)} jt`;
-  return `${sgn}Rp ${num(abs, 0)}`;
+/** Parse free-form ticker string or array into unique normalized 4-letter IDX codes. */
+export function parseWatchlistTickers(input) {
+  const tokens = Array.isArray(input)
+    ? input
+    : String(input || '').split(/[\s,;]+/);
+  const out = [];
+  const seen = new Set();
+  for (const raw of tokens) {
+    const clean = String(raw || '').trim().toUpperCase().replace(/\.JK$/i, '');
+    if (!/^[A-Z]{4}$/.test(clean) || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
 }
 
-function fmtPrice(v) {
-  return typeof v === 'number' && Number.isFinite(v) ? `Rp ${num(Math.round(v), 0)}` : '—';
+export function loadCustomWatchlist(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+  if (!storage || typeof storage.getItem !== 'function') return null;
+  try {
+    const raw = storage.getItem(WATCHLIST_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    const clean = parseWatchlistTickers(parsed);
+    return clean.length ? clean : null;
+  } catch {
+    return null;
+  }
 }
 
-function fmtPct(v, d = 1) {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
-  return `${v > 0 ? '+' : v < 0 ? '−' : ''}${num(Math.abs(v), d)}%`;
+export function saveCustomWatchlist(tickers, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+  if (!storage) return null;
+  if (tickers == null) {
+    if (typeof storage.removeItem === 'function') storage.removeItem(WATCHLIST_STORAGE_KEY);
+    return null;
+  }
+  const clean = parseWatchlistTickers(tickers);
+  if (!clean.length) {
+    if (typeof storage.removeItem === 'function') storage.removeItem(WATCHLIST_STORAGE_KEY);
+    return null;
+  }
+  if (typeof storage.setItem === 'function') {
+    storage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(clean));
+  }
+  return clean;
 }
 
 function signCls(v) {
@@ -37,9 +66,12 @@ function signCls(v) {
 
 export function filterCandidates(candidates, filters) {
   const q = String(filters.query || '').trim().toUpperCase();
+  const hasCustomCore = filters.coreSet instanceof Set;
   return candidates.filter((c) => {
     if (filters.universe === 'lq45' && !c.inLq45) return false;
-    if (filters.universe === 'core15' && !c.inCore15) return false;
+    if (filters.universe === 'core15') {
+      if (hasCustomCore ? !filters.coreSet.has(c.ticker) : !c.inCore15) return false;
+    }
     if (filters.universe === 'dynamic' && !c.isRadarDynamic) return false;
 
     if (filters.tag === 'bootstrap' && !c.bootstrapStatus?.isBootstrapping) return false;
@@ -135,16 +167,135 @@ function initRadarPage() {
   const aiQ = $('radar-ai-q');
   const aiOut = $('radar-ai-out');
   const aiBtn = $('radar-ai-btn');
+  const btnEditWatchlist = $('btn-edit-watchlist');
+  const wlExtraNote = $('watchlist-extra-note');
+  const wlDialog = $('watchlist-dialog');
+  const wlCloseBtn = $('wl-close-btn');
+  const wlAddForm = $('wl-add-form');
+  const wlAddInput = $('wl-add-input');
+  const wlSuggestions = $('wl-ticker-suggestions');
+  const wlFeedback = $('wl-feedback');
+  const wlQuickPicks = $('wl-quick-picks');
+  const wlCountLbl = $('wl-count-lbl');
+  const wlChipList = $('wl-chip-list');
+  const wlResetBtn = $('wl-reset-btn');
+  const wlCopyBtn = $('wl-copy-btn');
+  const wlCancelBtn = $('wl-cancel-btn');
+  const wlSaveBtn = $('wl-save-btn');
 
   if (!table || !tbody || !statusEl) return;
   wireSortableTable(table, sortStatus);
 
   let radarData = null;
+  let defaultCoreTickers = [];
+  let customWatchlist = loadCustomWatchlist();
+  let draftWatchlist = [];
+
+  function getActiveCoreList() {
+    return customWatchlist || defaultCoreTickers;
+  }
+
+  function updateUniverseOptionLabel() {
+    const coreOpt = filterUniverse?.querySelector('option[value="core15"]');
+    if (!coreOpt) return;
+    const list = getActiveCoreList();
+    coreOpt.textContent = customWatchlist
+      ? `Watchlist Inti (${list.length} · Kustom)`
+      : `Watchlist Inti (${list.length || 15})`;
+  }
+
+  function renderExtraWatchlistNote(activeCoreList) {
+    if (!wlExtraNote || !radarData) return;
+    if (filterUniverse?.value !== 'core15') {
+      wlExtraNote.hidden = true;
+      return;
+    }
+    const candidateSet = new Set((radarData.candidates || []).map((c) => c.ticker));
+    const missing = activeCoreList.filter((t) => !candidateSet.has(t));
+    if (!missing.length) {
+      wlExtraNote.hidden = true;
+      return;
+    }
+    wlExtraNote.hidden = false;
+    wlExtraNote.innerHTML = `<strong>Catatan Watchlist Inti Kustom:</strong> ${missing.length} emiten (${missing.map((t) => `<span class="wl-code">${esc(t)}</span>`).join(', ')}) belum ada di snapshot Radar lokal (67 emiten). `
+      + `<button type="button" class="chip-btn" id="wl-fetch-missing-btn">Cek Order Book &amp; Fundamental Live (/api/mcp)</button>`
+      + `<div id="wl-missing-live-out" class="num-mut" style="margin-top:6px"></div>`;
+    const fetchMissingBtn = $('wl-fetch-missing-btn');
+    const missingOut = $('wl-missing-live-out');
+    fetchMissingBtn?.addEventListener('click', async () => {
+      fetchMissingBtn.disabled = true;
+      missingOut.textContent = `Mengambil ringkasan live untuk ${missing.slice(0, 5).join(', ')}…`;
+      try {
+        const results = await Promise.all(
+          missing.slice(0, 5).map(async (sym) => {
+            const [obR, fnR] = await Promise.all([
+              fetch('/api/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tool: 'get_orderbook', arguments: { symbol: sym } }) }).then((r) => r.json()).catch(() => null),
+              fetch('/api/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tool: 'get_fundamentals', arguments: { symbol: sym } }) }).then((r) => r.json()).catch(() => null),
+            ]);
+            const ob = obR?.ok ? obR.data?.data : null;
+            const fn = fnR?.ok ? fnR.data?.data : null;
+            return `<strong>${esc(sym)}</strong>: ${ob?.ada ? `Last ${fmtPrice(ob.last)} (${fmtPct(ob.change_pct, 2)}) · OBI5 ${ob.obi5 != null ? num(ob.obi5, 2) : '—'}` : 'Orderbook belum tersedia'}${fn?.per_ttm != null ? ` · PER ${num(fn.per_ttm, 1)}x · ROE ${fn.roe != null ? `${num(fn.roe, 1)}%` : '—'}` : ''}`;
+          }),
+        );
+        missingOut.innerHTML = results.join('<br>');
+      } catch (err) {
+        missingOut.textContent = `Gagal memuat data live: ${err.message}`;
+      } finally {
+        fetchMissingBtn.disabled = false;
+      }
+    });
+  }
+
+  function renderWatchlistModal() {
+    if (!wlChipList || !wlCountLbl) return;
+    const byTicker = new Map((radarData?.candidates || []).map((c) => [c.ticker, c]));
+    wlCountLbl.textContent = `Daftar aktif (${draftWatchlist.length} emiten)`;
+    wlChipList.innerHTML = draftWatchlist.length
+      ? draftWatchlist.map((sym) => {
+          const c = byTicker.get(sym);
+          const tag = c ? (c.inLq45 ? 'LQ45' : c.isRadarDynamic ? 'Dinamis' : 'Non-LQ45') : 'Luar Snapshot';
+          const cls = c ? 'is-tracked' : 'is-external';
+          return `<li class="wl-chip ${cls}">
+            <span class="wl-chip-code">${esc(sym)}</span>
+            <span class="wl-chip-tag">${esc(tag)}</span>
+            <button type="button" class="wl-chip-rm" data-rm="${esc(sym)}" aria-label="Hapus ${esc(sym)} dari Watchlist Inti">×</button>
+          </li>`;
+        }).join('')
+      : '<li class="num-mut">Belum ada emiten dipilih. Tambah minimal 1 kode saham di atas.</li>';
+
+    if (wlQuickPicks) {
+      const draftSet = new Set(draftWatchlist);
+      const picks = (radarData?.candidates || []).filter((c) => !draftSet.has(c.ticker)).slice(0, 8);
+      wlQuickPicks.innerHTML = picks.length
+        ? picks.map((c) => `<button type="button" class="chip-btn" data-add="${esc(c.ticker)}">+ ${esc(c.ticker)}</button>`).join('')
+        : '<span class="num-mut">Semua kandidat teratas sudah masuk Watchlist Inti.</span>';
+    }
+  }
+
+  function openWatchlistModal() {
+    if (!wlDialog) return;
+    draftWatchlist = [...getActiveCoreList()];
+    if (wlFeedback) wlFeedback.textContent = '';
+    if (wlAddInput) wlAddInput.value = '';
+    if (wlSuggestions && radarData) {
+      wlSuggestions.innerHTML = (radarData.candidates || [])
+        .map((c) => `<option value="${esc(c.ticker)}">${esc(c.ticker)}${c.inLq45 ? ' · LQ45' : ' · Dinamis'}</option>`)
+        .join('');
+    }
+    renderWatchlistModal();
+    if (typeof wlDialog.showModal === 'function') wlDialog.showModal();
+  }
 
   function renderRows() {
     if (!radarData) return;
+    const activeCoreList = getActiveCoreList();
+    const activeCoreSet = new Set(activeCoreList);
+    updateUniverseOptionLabel();
+    renderExtraWatchlistNote(activeCoreList);
+
     const filtered = filterCandidates(radarData.candidates || [], {
       universe: filterUniverse.value,
+      coreSet: customWatchlist ? activeCoreSet : null,
       tag: filterTag.value,
       health: filterHealth.value,
       query: filterQuery.value,
@@ -175,6 +326,7 @@ function initRadarPage() {
           <div class="ticker-cell">
             <a class="ticker-link" href="decision.html?ticker=${encodeURIComponent(c.ticker)}">${esc(c.ticker)}</a>
             <div class="mini-tags">
+              ${activeCoreSet.has(c.ticker) ? '<span class="mini-pill core">Inti</span>' : ''}
               ${c.inLq45 ? '<span class="mini-pill lq45">LQ45</span>' : ''}
               ${c.isRadarDynamic ? '<span class="mini-pill">Dinamis</span>' : ''}
               ${boot.isBootstrapping ? `<span class="mini-pill boot">Bootstrap ${boot.observedFlowSessions}/${boot.requiredFlowSessions}</span>` : ''}
@@ -280,16 +432,12 @@ function initRadarPage() {
 
     const preloaded = radarData?.brokerScans?.[broker];
     try {
-      const resp = await fetch('/api/mcp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tool: 'scan_broker_flow_tick',
-          arguments: { ...(tickDate ? { date: tickDate } : {}), broker, sort: 'net_buy', limit: 8 },
-        }),
+      const json = await callMcpTool('scan_broker_flow_tick', {
+        ...(tickDate ? { date: tickDate } : {}),
+        broker,
+        sort: 'net_buy',
+        limit: 8,
       });
-      const json = await resp.json();
-      if (!resp.ok || !json.ok) throw new Error(json.error || `HTTP ${resp.status}`);
       const rows = json.data?.data || [];
       const cacheNote = json.cached ? ' · Cache HIT' : ` · Sisa kuota: ${json.data?.meta?.sisa_hari_ini ?? '?'}/100`;
       brokerOut.innerHTML = rows.length
@@ -314,16 +462,14 @@ function initRadarPage() {
     liveAmBox.hidden = false;
     liveAmBox.textContent = `Mengambil sapuan Order Book slot AM (${amDate || 'terbaru'}) via /api/mcp (cached 15m)…`;
     try {
-      const resp = await fetch('/api/mcp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tool: 'scan_orderbook',
-          arguments: { ...(amDate ? { date: amDate } : {}), slot: 'AM', sort: 'obi5', dir: 'desc', min_value: 2000000000, limit: 8 },
-        }),
+      const json = await callMcpTool('scan_orderbook', {
+        ...(amDate ? { date: amDate } : {}),
+        slot: 'AM',
+        sort: 'obi5',
+        dir: 'desc',
+        min_value: 2000000000,
+        limit: 8,
       });
-      const json = await resp.json();
-      if (!resp.ok || !json.ok) throw new Error(json.error || `HTTP ${resp.status}`);
       const rows = json.data?.data || [];
       liveAmBox.innerHTML = `<strong>Potret Live Order Book Slot AM (${esc(json.data?.tanggal || amDate || 'terbaru')}${json.cached ? ' · Cache HIT' : ''}):</strong> `
         + (rows.length
@@ -403,11 +549,101 @@ function initRadarPage() {
   }
   filterQuery?.addEventListener('input', renderRows);
 
+  btnEditWatchlist?.addEventListener('click', openWatchlistModal);
+  wlCloseBtn?.addEventListener('click', () => wlDialog?.close());
+  wlCancelBtn?.addEventListener('click', () => wlDialog?.close());
+
+  if (wlDialog && !('closedBy' in HTMLDialogElement.prototype)) {
+    let pressedOutside = false;
+    const isOutside = (e) => {
+      const r = wlDialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    wlDialog.addEventListener('pointerdown', (e) => { pressedOutside = isOutside(e); });
+    wlDialog.addEventListener('pointerup', (e) => { if (pressedOutside && isOutside(e)) wlDialog.close(); });
+  }
+
+  wlAddForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const parsed = parseWatchlistTickers(wlAddInput?.value || '');
+    if (!parsed.length) {
+      if (wlFeedback) wlFeedback.textContent = 'Masukkan kode saham 4 huruf yang valid (mis. ANTM atau ADRO).';
+      return;
+    }
+    const existing = new Set(draftWatchlist);
+    const added = [];
+    for (const sym of parsed) {
+      if (!existing.has(sym)) {
+        existing.add(sym);
+        draftWatchlist.push(sym);
+        added.push(sym);
+      }
+    }
+    if (wlAddInput) wlAddInput.value = '';
+    if (wlFeedback) {
+      wlFeedback.textContent = added.length
+        ? `${added.join(', ')} ditambahkan ke draft.`
+        : `${parsed.join(', ')} sudah ada di Watchlist Inti.`;
+    }
+    renderWatchlistModal();
+  });
+
+  wlChipList?.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('button[data-rm]');
+    if (!btn) return;
+    const sym = btn.dataset.rm;
+    draftWatchlist = draftWatchlist.filter((t) => t !== sym);
+    if (wlFeedback) wlFeedback.textContent = `${sym} dihapus dari draft.`;
+    renderWatchlistModal();
+  });
+
+  wlQuickPicks?.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('button[data-add]');
+    if (!btn) return;
+    const sym = btn.dataset.add;
+    if (!draftWatchlist.includes(sym)) {
+      draftWatchlist.push(sym);
+      if (wlFeedback) wlFeedback.textContent = `${sym} ditambahkan ke draft.`;
+      renderWatchlistModal();
+    }
+  });
+
+  wlResetBtn?.addEventListener('click', () => {
+    draftWatchlist = [...defaultCoreTickers];
+    if (wlFeedback) wlFeedback.textContent = `Dikembalikan ke default bawaan (${draftWatchlist.length} emiten). Klik Simpan & Terapkan untuk menyimpan.`;
+    renderWatchlistModal();
+  });
+
+  wlCopyBtn?.addEventListener('click', async () => {
+    const jsonText = JSON.stringify(draftWatchlist);
+    try {
+      await navigator.clipboard.writeText(jsonText);
+      if (wlFeedback) wlFeedback.textContent = `JSON core15 (${draftWatchlist.length} emiten) disalin ke clipboard.`;
+    } catch {
+      if (wlFeedback) wlFeedback.textContent = `Salin manual JSON ini: ${jsonText}`;
+    }
+  });
+
+  wlSaveBtn?.addEventListener('click', () => {
+    if (!draftWatchlist.length) {
+      if (wlFeedback) wlFeedback.textContent = 'Minimal 1 kode emiten harus dipilih.';
+      return;
+    }
+    const sameAsDefault = draftWatchlist.length === defaultCoreTickers.length
+      && draftWatchlist.every((t) => defaultCoreTickers.includes(t));
+    customWatchlist = sameAsDefault ? saveCustomWatchlist(null) : saveCustomWatchlist(draftWatchlist);
+    if (filterUniverse) filterUniverse.value = 'core15';
+    wlDialog?.close();
+    renderRows();
+  });
+
   async function boot() {
     try {
       const radarResp = await fetch('data/radar.json', { cache: 'no-cache' });
       if (!radarResp.ok) throw new Error(`HTTP ${radarResp.status}`);
       radarData = await radarResp.json();
+      defaultCoreTickers = (radarData.candidates || []).filter((c) => c.inCore15).map((c) => c.ticker).sort();
+      updateUniverseOptionLabel();
       if (countPlan) {
         const cands = radarData.candidates || [];
         const aCnt = cands.filter((c) => c.rating === 'A').length;

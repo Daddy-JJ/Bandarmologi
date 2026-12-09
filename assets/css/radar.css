@@ -15,10 +15,35 @@
   color: var(--color-muted-foreground);
 }
 
-.radar-field > span {
+.radar-field > span,
+.radar-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  min-height: 18px;
+}
+
+.radar-inline-btn {
+  border: 0;
+  background: transparent;
+  padding: 0 2px;
+  color: var(--flow-buy-ink);
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.radar-inline-btn:hover {
+  color: var(--color-foreground);
 }
 
 .radar-field select,
@@ -231,6 +256,174 @@
 .mini-pill.lq45 {
   border-color: color-mix(in srgb, var(--flow-buy) 45%, var(--color-border));
   color: var(--flow-buy-ink);
+}
+
+.mini-pill.core {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--color-border));
+  color: var(--warn-ink);
+}
+
+/* ---------- Watchlist Inti modal ---------- */
+.wl-dialog {
+  width: min(580px, calc(100vw - 24px));
+  max-height: min(86vh, 680px);
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-card);
+  color: var(--color-foreground);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.wl-dialog:modal {
+  overscroll-behavior: contain;
+}
+.wl-dialog::backdrop {
+  background: rgba(2, 6, 23, 0.68);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.wl-dialog-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.wl-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.wl-dialog-head h1 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 15px;
+}
+.wl-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+}
+.wl-add-form {
+  display: flex;
+  gap: 8px;
+}
+.wl-add-form input {
+  flex: 1;
+  min-width: 0;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  font-family: var(--font-heading);
+  font-size: 13px;
+  text-transform: uppercase;
+  min-height: 36px;
+}
+.wl-feedback {
+  min-height: 20px;
+  font-size: 12.5px;
+  color: var(--flow-buy-ink);
+}
+.wl-section {
+  display: grid;
+  gap: 6px;
+}
+.wl-list-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-muted-foreground);
+}
+.wl-quick-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wl-chip-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  max-height: 210px;
+  overflow-y: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-background);
+}
+.wl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-muted);
+  font-size: 12px;
+}
+.wl-chip.is-external {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--warn) 60%, var(--color-border));
+}
+.wl-chip-code {
+  font-family: var(--font-heading);
+  font-weight: 700;
+}
+.wl-chip-tag {
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+}
+.wl-chip-rm {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  border: 0;
+  background: transparent;
+  color: var(--color-muted-foreground);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.wl-chip-rm:hover {
+  background: color-mix(in srgb, var(--flow-sell) 20%, transparent);
+  color: var(--flow-sell-ink);
+}
+.wl-help {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--color-muted-foreground);
+}
+.wl-help code {
+  font-family: var(--font-heading);
+  color: var(--color-foreground);
+}
+.wl-code {
+  font-family: var(--font-heading);
+  font-weight: 600;
+}
+.wl-dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+.wl-foot-left,
+.wl-foot-right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .num-up { color: var(--flow-buy-ink); }
