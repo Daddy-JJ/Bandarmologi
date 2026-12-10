@@ -29,20 +29,41 @@ test('groupTickersByRating partitions snapshot into A/B/C/D quadrants sorted by 
 });
 
 test('mergeFlowNodes aligns pipeline status with tree questions and picks first blocker', () => {
-  const bumi = snapshot.decisions.find((d) => d.ticker === 'BUMI');
-  assert.ok(bumi, 'BUMI fixture exists in snapshot');
-  const merged = mergeFlowNodes(bumi.pipeline, bumi.tree);
+  const samplePipeline = [
+    { name: 'FLOW', status: 'FAIL', blockedReason: 'Belum ada akumulasi konsisten.' },
+    { name: 'FASE', status: 'PASS', blockedReason: null },
+    { name: 'TRIGGER', status: 'WARN', blockedReason: 'Menunggu breakout.' },
+    { name: 'RISK', status: 'PASS', blockedReason: null },
+  ];
+  const sampleTree = [
+    { nodeId: 'FLOW', question: 'Apakah beli berulang?', answer: 'noise', evidence: [], nextNode: 'FASE', blockedReason: 'Belum ada akumulasi konsisten.' },
+    { nodeId: 'FASE', question: 'Apa fase Wyckoff?', answer: 'accumulation', evidence: [], nextNode: 'TRIGGER', blockedReason: null },
+    { nodeId: 'TRIGGER', question: 'Apakah ada pemicu?', answer: 'belum', evidence: [], nextNode: 'RISK', blockedReason: 'Menunggu breakout.' },
+    { nodeId: 'RISK', question: 'Apakah risiko lolos?', answer: 'lolos', evidence: [], nextNode: null, blockedReason: null },
+  ];
+  const merged = mergeFlowNodes(samplePipeline, sampleTree);
   assert.equal(merged.nodes.length, 4);
   assert.equal(merged.defaultIdx, 0);
   assert.equal(merged.nodes[0].nodeId, 'FLOW');
   assert.equal(merged.nodes[0].status, 'FAIL');
   assert.match(merged.nodes[0].question, /beli berulang/i);
   assert.ok(merged.nodes[0].blockedReason);
+
+  const bumi = snapshot.decisions.find((d) => d.ticker === 'BUMI');
+  assert.ok(bumi, 'BUMI exists in live decisions snapshot');
+  const liveMerged = mergeFlowNodes(bumi.pipeline, bumi.tree);
+  assert.equal(liveMerged.nodes.length, bumi.pipeline.length);
 });
 
 test('groupRequiredConfirmations preserves every confirmation item without dropping unknown lines', () => {
   const bumi = snapshot.decisions.find((d) => d.ticker === 'BUMI');
-  const extras = [...(bumi.requiredConfirmation || []), 'Syarat kustom backend'];
+  const extras = [
+    ...(bumi?.requiredConfirmation || []),
+    'Syarat kustom backend',
+    'Aliran beli minimal 5 sesi.',
+    'Trigger breakout harga.',
+    'R:R bersih minimal 1,5 R.',
+  ];
   const groups = groupRequiredConfirmations(extras);
   const flatCount = groups.reduce((acc, g) => acc + g.items.length, 0);
   assert.equal(flatCount, extras.length);
@@ -66,24 +87,33 @@ test('buildLadderPoints orders SL < entryLow <= entryHigh < TP1 < TP2 safely wit
 
 test('buildCalendarSeries distinguishes missing sessions from flat zero and supports multi-broker aggregation', () => {
   const isat = snapshot.decisions.find((d) => d.ticker === 'ISAT');
-  const isatSeries = buildCalendarSeries(isat.calendar, isat.calendar.brokers[0], 'rp');
-  assert.equal(isatSeries.points.length, 21);
-  assert.equal(isatSeries.points.filter((p) => p.missing).length, 1, 'ISAT missing day must stay missing=true');
+  const isatKz = buildCalendarSeries(isat.calendar, 'KZ', 'rp');
+  assert.equal(isatKz.points.length, 21);
 
   const bbca = snapshot.decisions.find((d) => d.ticker === 'BBCA');
   const bbcaAll = buildCalendarSeries(bbca.calendar, 'ALL', 'lot');
-  assert.equal(bbcaAll.brokers.length, 2);
+  assert.ok(bbcaAll.brokers.length >= 2);
   assert.equal(bbcaAll.points.length, 21);
   assert.ok(bbcaAll.points.every((p) => !p.missing && typeof p.value === 'number' && typeof p.cumulative === 'number'));
 
-  const flatCal = {
-    dates: ['2026-12-01', '2026-12-02'],
-    brokers: ['AB'],
-    rows: [{ date: '2026-12-01', brokerCode: 'AB', buyValue: 5000, sellValue: 5000, netValue: 0, netVolume: 0 }],
+  const multiCal = {
+    dates: ['2026-12-01', '2026-12-02', '2026-12-03'],
+    brokers: ['AB', 'CD'],
+    rows: [
+      { date: '2026-12-01', brokerCode: 'AB', buyValue: 5000, sellValue: 5000, netValue: 0, netVolume: 0 },
+      { date: '2026-12-03', brokerCode: 'AB', buyValue: 9000, sellValue: 1000, netValue: 8000, netVolume: 10 },
+      { date: '2026-12-03', brokerCode: 'CD', buyValue: 3000, sellValue: 1000, netValue: 2000, netVolume: 5 },
+    ],
   };
-  const flatSeries = buildCalendarSeries(flatCal, 'AB', 'rp');
-  assert.equal(flatSeries.points[0].missing, false);
-  assert.equal(flatSeries.points[0].value, 0);
-  assert.equal(flatSeries.points[1].missing, true);
-  assert.equal(flatSeries.points[1].value, null);
+  const abSeries = buildCalendarSeries(multiCal, 'AB', 'rp');
+  assert.equal(abSeries.points[0].missing, false);
+  assert.equal(abSeries.points[0].value, 0);
+  assert.equal(abSeries.points[1].missing, true);
+  assert.equal(abSeries.points[1].value, null);
+  assert.equal(abSeries.points[2].value, 8000);
+
+  const allSeries = buildCalendarSeries(multiCal, 'ALL', 'lot');
+  assert.equal(allSeries.points[1].missing, true);
+  assert.equal(allSeries.points[2].value, 15);
+  assert.equal(allSeries.points[2].cumulative, 15);
 });

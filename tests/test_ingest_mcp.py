@@ -87,6 +87,55 @@ class TestIngestMcp(unittest.TestCase):
         self.assertEqual(store['tickers']['ASII']['orderbook']['trade_date'], '2026-12-08')
         self.assertEqual(calls[3], ('get_daily_prices', 'ADRO'))
 
+    def test_hydrate_universe_catches_up_missed_core15_broker_trades_sessions(self) -> None:
+        universe = {'core15': ['ASII'], 'lq45': ['ASII']}
+        store = {
+            'ihsg': [
+                {'date': '2026-12-07', 'close': 5358},
+                {'date': '2026-12-08', 'close': 5352},
+                {'date': '2026-12-09', 'close': 5262},
+            ],
+            'tickers': {
+                'ASII': {
+                    'prices': [{'date': '2026-12-09', 'close': 5700}],
+                    'orderbook': {'trade_date': '2026-12-09', 'bid': [{'harga': 5700}]},
+                    'fundamentalsSyncedAt': '2026-12-09T07:00:00+07:00',
+                    'brokerTrades': {},
+                },
+            },
+        }
+        trade_dates_requested = []
+
+        def can_call() -> bool:
+            return len(trade_dates_requested) < 10
+
+        def safe_call(name: str, args=None):
+            if name == 'get_broker_trades':
+                trade_dates_requested.append(args['date'])
+                return {'data': [{'broker_code': 'AK', 'net_value': 1e9}]}
+            return {'data': []}
+
+        now_dt = datetime(2026, 12, 10, 7, 0, tzinfo=timezone(timedelta(hours=7)))
+        hydrate_universe(
+            universe=universe,
+            store=store,
+            legacy_prices={},
+            legacy_flow_dates={'ASII': {'2026-12-07'}},
+            eod_date='2026-12-09',
+            broker_trades_until='2026-12-09',
+            ob_eod_date='2026-12-09',
+            now_dt=now_dt,
+            now_iso=now_dt.isoformat(),
+            hydrate_tickers=50,
+            can_call=can_call,
+            safe_call=safe_call,
+        )
+
+        # Must fetch latest (2026-12-09) AND catch up missed 2026-12-08 without refetching archived 2026-12-07
+        self.assertEqual(trade_dates_requested, ['2026-12-09', '2026-12-08'])
+        self.assertIn('2026-12-08', store['tickers']['ASII']['brokerTrades'])
+        self.assertIn('2026-12-09', store['tickers']['ASII']['brokerTrades'])
+
 
 if __name__ == '__main__':
     unittest.main()

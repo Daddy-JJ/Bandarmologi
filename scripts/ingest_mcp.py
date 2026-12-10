@@ -178,6 +178,18 @@ def hydrate_universe(
         hydrated += _sync_ticker_trades(ticker, tentry, broker_trades_until, legacy_flow_dates, can_call, safe_call)
         hydrated += _sync_ticker_orderbook(ticker, tentry, ob_eod_date, can_call, safe_call)
 
+    # Tier 1b: catch up any missed recent Core15 brokerTrades sessions (e.g. after 2+ day gap)
+    recent_core_dates = [
+        r['date']
+        for r in (store.get('ihsg') or [])
+        if r.get('date') and broker_trades_until and r['date'] < broker_trades_until
+    ][-4:]
+    for d in reversed(recent_core_dates):
+        for ticker in core_work:
+            if not can_call():
+                return hydrated
+            hydrated += _sync_ticker_trades(ticker, tickers_store.setdefault(ticker, {}), d, legacy_flow_dates, can_call, safe_call)
+
     # Tier 2: ensure remaining LQ45 tickers get daily prices (1 call/ticker) before 3-call weekly fundamentals
     for ticker in rest_work:
         if not can_call():

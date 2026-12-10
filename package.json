@@ -11,6 +11,7 @@
     "test:api": "node --test tests/*.test.mjs",
     "verify": "npm run test:py && npm run test:api && node --check api/mcp.js api/analyze.js scripts/dev_server.mjs assets/js/lib.js assets/js/app.js assets/js/decision.js assets/js/radar.js assets/js/desk-theme.js && python -m compileall -q scripts tests",
     "ingest:mcp": "python scripts/ingest_mcp.py",
+    "update:daily": "python scripts/daily_update.py --allow-catchup",
     "build:data": "python scripts/build_data.py && python scripts/build_decisions.py && python scripts/build_radar.py"
   },
   "dependencies": {

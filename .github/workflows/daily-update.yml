@@ -1,0 +1,108 @@
+name: Daily Market Update (WIB Exchange Days)
+
+on:
+  schedule:
+    # Hari bursa Senin-Jumat (WIB = UTC+7): 18:00 primer, fallback 19:30 & 21:00 WIB
+    - cron: '0 11 * * 1-5'
+    - cron: '30 12 * * 1-5'
+    - cron: '0 14 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Paksa sinkronisasi & rebuild engine walaupun hari ini sudah up to date'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-market-update
+  cancel-in-progress: false
+
+jobs:
+  daily-update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Check MCP_API_KEY secret
+        env:
+          MCP_API_KEY: ${{ secrets.MCP_API_KEY }}
+        run: |
+          if [ -z "$MCP_API_KEY" ]; then
+            echo "::error::Secret MCP_API_KEY belum diset di GitHub Actions Secrets repository ini."
+            exit 1
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.x"
+          cache: npm
+
+      - name: Pull daily IDX data & run analysis engines
+        env:
+          MCP_API_KEY: ${{ secrets.MCP_API_KEY }}
+          FORCE_SYNC: ${{ inputs.force || 'false' }}
+        run: |
+          args="--allow-catchup"
+          if [ "$FORCE_SYNC" = "true" ]; then
+            args="$args --force"
+          fi
+          python scripts/daily_update.py $args
+
+      - name: Check updated snapshots
+        id: diff
+        run: |
+          if [ -n "$(git status --porcelain data/)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify full test suite before publishing
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          npm ci
+          npm run verify
+
+      - name: Commit & push updated snapshots
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          git config user.name "bandarmology-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          sync_date=$(python - <<'PY'
+          import json
+          print((json.load(open('data/decisions.json', encoding='utf-8')).get('dataAsOf') or 'latest'))
+          PY
+          )
+          git add data/raw/mcp_store.json data/dashboard.json data/decisions.json data/radar.json data/layer2.json
+          git commit -m "chore(data): daily sync ${sync_date}"
+          git pull --rebase origin main
+          git push origin main
+
+      - name: Trigger Vercel Deploy Hook (optional fallback)
+        if: steps.diff.outputs.changed == 'true' && secrets.VERCEL_DEPLOY_HOOK_URL != ''
+        env:
+          HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: curl -fsS -X POST "$HOOK_URL"
+
+      - name: Deploy updated production build to Vercel CLI (when VERCEL_CI_ENABLED)
+        if: steps.diff.outputs.changed == 'true' && vars.VERCEL_CI_ENABLED == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          npm install -g vercel@50
+          vercel pull --yes --environment=production
+          vercel build --prod
+          vercel deploy --prebuilt --prod --yes

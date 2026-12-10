@@ -24,36 +24,41 @@ class TestBuildData(unittest.TestCase):
             shutil.copytree(ROOT / 'data' / 'raw', raw_tmp)
 
             mcp_path = raw_tmp / 'mcp_store.json'
-            store = json.loads(mcp_path.read_text(encoding='utf-8'))
-            store.setdefault('sources', {})['eodDate'] = '2026-12-08'
-            store['sources']['brokerTradesDate'] = '2026-12-08'
-            store['ihsg'].append({
-                'date': '2026-12-08',
-                'close': 5411.584,
-                'value': 7100_000_000_000,
-            })
-            asii_entry = store['tickers'].setdefault('ASII', {'prices': [], 'brokerTrades': {}})
-            asii_entry.setdefault('prices', []).append({
-                'date': '2026-12-08',
-                'open': 5650,
-                'high': 5750,
-                'low': 5625,
-                'close': 5725,
-                'volume': 40_000_000,
-                'value': 228_000_000_000,
-                'foreignbuy': 90_000_000_000,
-                'foreignsell': 40_000_000_000,
-            })
-            asii_entry.setdefault('brokerTrades', {})['2026-12-08'] = [{
-                'broker_code': 'AK',
-                'buy_value': 65_000_000_000,
-                'sell_value': 15_000_000_000,
-                'net_value': 50_000_000_000,
-                'buy_lot': 114_000,
-                'sell_lot': 26_000,
-                'buy_avg': 5701.75,
-                'sell_avg': 5769.23,
-            }]
+            store = {
+                'sources': {'eodDate': '2026-12-08', 'brokerTradesDate': '2026-12-08'},
+                'ihsg': [{
+                    'date': '2026-12-08',
+                    'close': 5411.584,
+                    'value': 7100_000_000_000,
+                }],
+                'tickers': {
+                    'ASII': {
+                        'prices': [{
+                            'date': '2026-12-08',
+                            'open': 5650,
+                            'high': 5750,
+                            'low': 5625,
+                            'close': 5725,
+                            'volume': 40_000_000,
+                            'value': 228_000_000_000,
+                            'foreignbuy': 90_000_000_000,
+                            'foreignsell': 40_000_000_000,
+                        }],
+                        'brokerTrades': {
+                            '2026-12-08': [{
+                                'broker_code': 'AK',
+                                'buy_value': 65_000_000_000,
+                                'sell_value': 15_000_000_000,
+                                'net_value': 50_000_000_000,
+                                'buy_lot': 114_000,
+                                'sell_lot': 26_000,
+                                'buy_avg': 5701.75,
+                                'sell_avg': 5769.23,
+                            }],
+                        },
+                    },
+                },
+            }
             mcp_path.write_text(json.dumps(store), encoding='utf-8')
 
             out_path = Path(tmp) / 'dashboard.json'
