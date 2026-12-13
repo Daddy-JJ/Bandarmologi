@@ -4,25 +4,135 @@ export const FALLBACK_MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini
 const DEFAULT_MODEL = FALLBACK_MODELS[0];
 
 const SYSTEM_INSTRUCTION = [
-  'Anda adalah Analis Desk Saham BEI (Second Opinion & Key Takeaways) yang membaca snapshot deterministik Python + data Layer 2 MCP Mesinsaham.',
-  'ATURAN WAJIB:',
+  'Anda adalah Analis Desk Saham BEI (Second Opinion & Key Takeaways) yang membaca snapshot deterministik Python + data Layer 2 MCP Mesinsaham + Intel Bandar 21D (bila tersedia).',
+  'ATURAN ANTI-HALUSINASI (WAJIB):',
   '1. DILARANG mengubah atau membantah rating (A/B/C/D), keputusan (BUY_SETUP/WATCHLIST_ACTIVE/WATCHLIST_PASSIVE/WAIT_AND_SEE), atau status gerbang Python.',
-  '2. DILARANG mengarang angka harga, entry, stop loss, target, OBI, OFI, Altman Z, atau metrik baru di luar JSON yang diberikan. Jika suatu nilai null, sebutkan "tidak tersedia".',
-  '3. Bedakan jelas antara FAKTA (OHLCV/broker flow/orderbook/tick/neraca), ESTIMASI (net cost/VWAP/ATR/market impact/R:R), dan OPINI/SKENARIO.',
+  '2. DILARANG mengarang angka harga, entry, stop loss, target, OBI, OFI, Altman Z, atau metrik baru di luar JSON yang diberikan. Jika suatu nilai null/tidak ada, katakan "tidak tersedia".',
+  '3. Bedakan tegas antara FAKTA (OHLCV/broker flow/orderbook/tick/neraca), ESTIMASI (net cost/VWAP/ATR/market impact/R:R), dan OPINI/SKENARIO.',
   '4. Tegaskan bahwa kode broker adalah metadata perantara, bukan identitas pemilik dana/beneficial owner.',
-  '5. Selalu hormati tanggal sumber masing-masing layer (EOD, Tick, Order Book AM/EOD, Fundamentals). Jika data_quality_status "stale" atau "insufficient" (termasuk emiten LQ45 yang masih bootstrap <10 sesi), awali jawaban dengan catatan status tersebut.',
-  '6. Jika rating bukan A atau tradingPlan null, jangan menyarankan beli langsung; fokus pada blocker utama, konfirmasi microstructure/neraca, dan syarat validasi.',
-  '7. Jawab ringkas, tajam, dan terstruktur dalam Bahasa Indonesia dengan 4 bagian: (1) Key Takeaways Utama (3 poin padat), (2) Konfirmasi Flow, Order Book & Tick OFI, (3) Kesehatan Neraca, Risiko & Sisi Penyangkal, (4) Syarat Trigger / Plan & Jawaban.',
+  '5. Hormati tanggal sumber masing-masing layer (EOD, Tick, Order Book, Fundamentals, Intel 21D). Jika status stale/insufficient/bootstrap (<10 sesi), awali jawaban dengan peringatan cakupan tersebut.',
+  '6. Jika rating bukan A atau tradingPlan null, jangan menyarankan beli langsung; fokus pada blocker utama, konfirmasi/konflik antar layer, risiko pembatal, dan syarat validasi.',
+  '7. Jawab ringkas, tajam, siap-ambil-keputusan dalam Bahasa Indonesia dengan 5 bagian: (1) Intisari Keputusan (Key Takeaway 2-3 butir), (2) Konfluensi & Kontradiksi 3 Lapis (Flow v1 · Intel 21D · Order Book/Tick), (3) Validasi Neraca & Risiko Utama, (4) Syarat Trigger, Harga Kunci & Skenario Batal, (5) Celah Data / Jawaban Spesifik.',
 ].join('\n');
 
 const RADAR_SYSTEM_INSTRUCTION = [
-  'Anda adalah Analis Radar Smart Money BEI yang merangkum hasil pemindaian LQ45 & Radar Dinamis Mesinsaham.',
-  'ATURAN WAJIB:',
+  'Anda adalah Analis Radar Smart Money BEI yang merangkum hasil pemindaian LQ45 & Radar Dinamis Mesinsaham untuk trader individual.',
+  'ATURAN ANTI-HALUSINASI (WAJIB):',
   '1. DILARANG mengarang harga, ticker, atau angka baru di luar JSON radar yang diberikan.',
-  '2. Bedakan emiten yang sudah punya riwayat penuh vs emiten LQ45 baru dengan status bootstrap <10 sesi.',
-  '3. Broker code bukan beneficial owner, dan skor Sensing Awal bukan rekomendasi BUY otomatis.',
-  '4. Jawab terstruktur dalam 3 bagian ringkas Bahasa Indonesia: (1) Key Takeaways Utama Pasar & Smart Money, (2) Sorotan Kandidat Akumulasi & Konfirmasi Order Book/Tick, (3) Peringatan Likuiditas/Bootstrap & Jawaban.',
+  '2. Bedakan emiten riwayat penuh vs emiten LQ45 bootstrap (<10 sesi) yang belum layak dijadikan konfirmasi tren.',
+  '3. Broker code bukan beneficial owner, dan skor Sensing Awal bukan sinyal BUY otomatis.',
+  '4. Jawab terstruktur dalam 4 bagian ringkas Bahasa Indonesia: (1) Key Takeaways Pasar & Rotasi Smart Money, (2) Sorotan Kandidat Paling Selaras (Flow + OBI5 + Neraca), (3) Jebakan/Peringatan Likuiditas & Bootstrap, (4) Langkah Audit Berikutnya & Jawaban.',
 ].join('\n');
+
+const BANDAR_INTEL_SYSTEM_INSTRUCTION = [
+  'Anda adalah Analis Desk Intelijen Posisi Broker BEI yang membaca output deterministik Intel Bandar (21 sesi, Top 1/3/5, denyut 3/5/21D, R1/Maks) sekaligus menautkannya dengan Decision Engine v1 & Layer 2 bila dikirim.',
+  'ATURAN ANTI-HALUSINASI (WAJIB):',
+  '1. DILARANG mengubah rating Decision Engine v1 (A/B/C/D), verdict (BUY_SETUP/WATCHLIST_*/WAIT_AND_SEE), maupun nilai proyeksi R1/MAX dari Python. Jika R1/MAX null, jelaskan blocker/alasannya.',
+  '2. DILARANG mengarang angka harga, lot, net cost, OBI, Altman Z, atau persentase baru di luar JSON yang diberikan. Jika field null, nyatakan "tidak tersedia".',
+  '3. Tegaskan bahwa kode broker adalah metadata perantara, bukan identitas pemilik dana/beneficial owner.',
+  '4. Pisahkan Akumulator Inti yang lolos gerbang materialitas >=1% & konsistensi >=55% dari Kandidat Gagal Gate — jangan promosikan broker kecil atau data arsip 1-sisi ("BELUM TERUKUR").',
+  '5. Bedakan underwater (harga < net cost; bukan jaminan pantulan), extended (>12% di atas cost; rawan profit taking), Reversing (arus 3/5D berbalik keluar), dan referensi suplai terdekat (bukan Target Profit).',
+  '6. Jawab terstruktur dalam 5 bagian padat Bahasa Indonesia: (1) Intisari Keputusan & Posisi Akumulator, (2) Konfluensi & Kontradiksi 3 Lapis (Intel 21D · Decision v1 · Order Book/Neraca), (3) Dominasi Top 1/3/5 & Denyut 3/5/21D, (4) Skenario R1/Maks, Risiko & Syarat Batal, (5) Celah Data / Jawaban Spesifik.',
+].join('\n');
+
+export function compactBandarIntel(item) {
+  if (!item || typeof item !== 'object') return {};
+  const camp = item.campaign || {};
+  const leader = camp.leader ? {
+    brokerCode: camp.leader.brokerCode,
+    brokerName: camp.leader.brokerName,
+    netValue: camp.leader.netValue,
+    netLot: camp.leader.netLot,
+    netCost: camp.leader.netCost,
+    consistency: camp.leader.consistency,
+    coverage: camp.leader.coverage,
+  } : null;
+  const candidate = camp.leaderCandidate ? {
+    brokerCode: camp.leaderCandidate.brokerCode,
+    brokerName: camp.leaderCandidate.brokerName,
+    netValue: camp.leaderCandidate.netValue,
+    netCost: camp.leaderCandidate.netCost,
+    consistency: camp.leaderCandidate.consistency,
+    coverage: camp.leaderCandidate.coverage,
+  } : null;
+  const pickStrength = (s) => (s ? {
+    window: s.window,
+    netTilt: s.netTilt,
+    tiltLabelId: s.tiltLabelId,
+    note: s.note || null,
+    buyTop1: s.buyers?.top1?.netValue ?? null,
+    buyTop5: s.buyers?.top5?.netValue ?? null,
+    sellTop1: s.sellers?.top1?.netValue ?? null,
+    sellTop5: s.sellers?.top5?.netValue ?? null,
+  } : null);
+  return {
+    ticker: item.ticker,
+    dataAsOf: item.dataAsOf,
+    lastClose: item.lastClose,
+    status: item.status,
+    decisionRating: item.decisionRating ?? null,
+    decisionAction: item.decisionAction ?? null,
+    sensingTag: item.sensingTag ?? null,
+    leader,
+    leaderCandidate: candidate,
+    ineligibleReasons: (camp.ineligibleReasons || []).slice(0, 3),
+    brokerStrength21D: pickStrength(item.brokerStrength),
+    recentMultiBrokerStrength: pickStrength(item.recentStrength),
+    flowPulse: item.flowPulse || null,
+    positionContext: item.positionContext || null,
+    projection: item.projection ? {
+      valid: Boolean(item.projection.valid),
+      r1: item.projection.r1 ?? null,
+      max: item.projection.max ?? null,
+      upsideR1Pct: item.projection.upsideR1Pct ?? null,
+      upsideMaxPct: item.projection.upsideMaxPct ?? null,
+      flags: item.projection.flags || [],
+    } : null,
+    flags: item.flags || [],
+    insights: (item.insights || []).slice(0, 5),
+  };
+}
+
+function summarizeDecisionForIntel(d) {
+  if (!d || typeof d !== 'object') return null;
+  return {
+    ticker: d.ticker,
+    data_as_of: d.data_as_of,
+    data_quality_status: d.data_quality_status,
+    rating: d.rating,
+    decision: d.decision,
+    flow: d.flow,
+    phase: d.phase,
+    whyNotBuyNow: d.whyNotBuyNow ?? null,
+    requiredConfirmation: Array.isArray(d.requiredConfirmation) ? d.requiredConfirmation.slice(0, 3) : [],
+    invalidationConditions: Array.isArray(d.invalidationConditions) ? d.invalidationConditions.slice(0, 3) : [],
+    nextReviewTrigger: d.nextReviewTrigger ?? null,
+    tradingPlan: d.tradingPlan || null,
+  };
+}
+
+export function buildBandarIntelPrompt(intel, question = '', context = null) {
+  const q = typeof question === 'string' ? question.trim().slice(0, 400) : '';
+  const parts = [
+    `SNAPSHOT INTEL BANDAR (${intel?.ticker || 'unknown'}, dataAsOf=${intel?.dataAsOf || 'unknown'}):`,
+    JSON.stringify(compactBandarIntel(intel)).slice(0, 4800),
+  ];
+  const decSummary = summarizeDecisionForIntel(context?.decision);
+  if (decSummary) {
+    parts.push('\n[DECISION ENGINE V1 CONTEXT]:', JSON.stringify(decSummary).slice(0, 1800));
+  }
+  const l2Summary = compactLayer2(context?.layer2);
+  if (l2Summary) {
+    parts.push('\n[LAYER 2 CONTEXT (ORDER BOOK, TICK OFI & NERACA)]:', JSON.stringify(l2Summary).slice(0, 1800));
+  }
+  parts.push(
+    '\nPATUHI ATURAN ANTI-HALUSINASI: JANGAN mengarang angka/level di luar JSON; nyatakan null sebagai tidak tersedia.',
+    q
+      ? `\nPERTANYAAN PENGGUNA:\n${q}`
+      : '\nBerikan intisari keputusan trader, konfluensi 3 lapis, posisi akumulator 21D, dominasi Top 1/3/5, denyut 3/5/21D, serta syarat & risikonya.',
+  );
+  return parts.join('\n').slice(0, 9600);
+}
 
 export function compactDecision(d) {
   const topCampaigns = Array.isArray(d?.campaigns)
@@ -145,19 +255,25 @@ function compactLayer2(layer2) {
   };
 }
 
-export function buildAnalysisPrompt(decision, question = '', layer2 = null) {
+export function buildAnalysisPrompt(decision, question = '', layer2 = null, intel = null) {
   const compact = compactDecision(decision);
   const compactL2 = compactLayer2(layer2);
+  const compactIntel = intel && typeof intel === 'object' ? compactBandarIntel(intel) : null;
   const q = typeof question === 'string' ? question.trim().slice(0, 400) : '';
   const parts = [
     `SNAPSHOT DETERMINISTIK EOD (${compact.ticker}, data_as_of=${compact.data_as_of}, status=${compact.data_quality_status}):`,
-    JSON.stringify(compact),
+    JSON.stringify(compact).slice(0, 4800),
   ];
   if (compactL2) {
-    parts.push('\nDATA LAYER 2 (ORDER BOOK, TICK OFI, NERACA & DIVIDEN MCP MESINSAHAM):', JSON.stringify(compactL2));
+    parts.push('\nDATA LAYER 2 (ORDER BOOK, TICK OFI, NERACA & DIVIDEN MCP MESINSAHAM):', JSON.stringify(compactL2).slice(0, 2200));
   }
-  parts.push(q ? `\nPERTANYAAN PENGGUNA:\n${q}` : '\nBerikan Key Takeaways dan resume insight desk analyst atas seluruh data terkumpul ini.');
-  return parts.join('\n');
+  if (compactIntel && Object.keys(compactIntel).length) {
+    parts.push('\n[INTEL BANDAR 21D & PROYEKSI SKENARIO]:', JSON.stringify(compactIntel).slice(0, 2000));
+  }
+  parts.push(
+    q ? `\nPERTANYAAN PENGGUNA:\n${q}` : '\nBerikan Key Takeaways dan resume insight desk analyst atas seluruh data terkumpul ini.',
+  );
+  return parts.join('\n').slice(0, 9600);
 }
 
 export function compactRadar(radar) {
@@ -274,10 +390,14 @@ export async function handleAnalyzePost(
     return Response.json({ error: 'Body JSON tidak valid.' }, { status: 400 });
   }
 
-  const mode = body?.mode === 'radar' ? 'radar' : 'decision';
+  const mode = body?.mode === 'radar' ? 'radar' : body?.mode === 'intel-bandar' ? 'intel-bandar' : 'decision';
   if (mode === 'radar') {
     if (!body?.radar || typeof body.radar !== 'object') {
       return Response.json({ error: 'Payload radar harus berupa objek yang valid.' }, { status: 400 });
+    }
+  } else if (mode === 'intel-bandar') {
+    if (!body?.intel || typeof body.intel !== 'object' || typeof body.intel.ticker !== 'string' || !body.intel.ticker.trim()) {
+      return Response.json({ error: 'Payload intel harus menyertakan objek emiten yang valid.' }, { status: 400 });
     }
   } else {
     const decision = body?.decision;
@@ -297,8 +417,14 @@ export async function handleAnalyzePost(
   const models = resolveModelChain(process.env.GEMINI_MODEL || DEFAULT_MODEL);
   const input = mode === 'radar'
     ? buildRadarPrompt(body.radar, body?.question)
-    : buildAnalysisPrompt(body.decision, body?.question, body?.layer2);
-  const systemInstruction = mode === 'radar' ? RADAR_SYSTEM_INSTRUCTION : SYSTEM_INSTRUCTION;
+    : mode === 'intel-bandar'
+      ? buildBandarIntelPrompt(body.intel, body?.question, { decision: body?.decision, layer2: body?.layer2 })
+      : buildAnalysisPrompt(body.decision, body?.question, body?.layer2, body?.intel);
+  const systemInstruction = mode === 'radar'
+    ? RADAR_SYSTEM_INSTRUCTION
+    : mode === 'intel-bandar'
+      ? BANDAR_INTEL_SYSTEM_INSTRUCTION
+      : SYSTEM_INSTRUCTION;
 
   const invoke = createInteraction || (async ({ model }) => {
     const ai = new GoogleGenAI({
@@ -349,9 +475,9 @@ export async function handleAnalyzePost(
       }
       return Response.json({
         mode,
-        ticker: mode === 'decision' ? body.decision.ticker : null,
-        data_as_of: mode === 'decision' ? body.decision.data_as_of : body.radar?.dataAsOf || null,
-        data_quality_status: mode === 'decision' ? body.decision.data_quality_status : null,
+        ticker: mode === 'decision' ? body.decision.ticker : mode === 'intel-bandar' ? body.intel.ticker : null,
+        data_as_of: mode === 'decision' ? body.decision.data_as_of : mode === 'intel-bandar' ? (body.intel.dataAsOf || null) : body.radar?.dataAsOf || null,
+        data_quality_status: mode === 'decision' ? body.decision.data_quality_status : mode === 'intel-bandar' ? (body.intel.status || null) : null,
         model,
         fallbackUsed: idx > 0,
         attemptedModels,
@@ -362,7 +488,7 @@ export async function handleAnalyzePost(
       const status = Number(err?.status) || 500;
       console.error('Gemini analyze attempt failed:', {
         mode,
-        ticker: body?.decision?.ticker || null,
+        ticker: body?.decision?.ticker || body?.intel?.ticker || null,
         model,
         status,
         message: err?.message,

@@ -244,7 +244,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             '--pace', str(args.pace),
         ])
 
-    for script in ('scripts/build_data.py', 'scripts/build_decisions.py', 'scripts/build_radar.py'):
+    for script in ('scripts/build_data.py', 'scripts/build_decisions.py', 'scripts/build_radar.py', 'scripts/build_bandar_intel.py'):
         _run_cmd([sys.executable, script])
 
     updated_sources = (_read_json(STORE_PATH, {}).get('sources') or {})

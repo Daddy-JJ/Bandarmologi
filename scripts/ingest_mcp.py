@@ -103,12 +103,24 @@ def _sync_ticker_trades(
     if broker_trades_until in legacy_flow_dates.get(ticker, set()):
         return 0
     trades_map = tentry.setdefault('brokerTrades', {})
-    if broker_trades_until not in trades_map:
-        tr_res = safe_call('get_broker_trades', {'symbol': ticker, 'date': broker_trades_until, 'limit': 40})
+    if broker_trades_until not in trades_map or _trades_appear_truncated(trades_map.get(broker_trades_until)):
+        tr_res = safe_call('get_broker_trades', {'symbol': ticker, 'date': broker_trades_until, 'limit': 200})
         if tr_res and isinstance(tr_res.get('data'), list):
             trades_map[broker_trades_until] = tr_res['data']
             return 1
     return 0
+
+
+def _trades_appear_truncated(rows: Any) -> bool:
+    """Detect legacy limit=40 net_value DESC dumps missing the sell side."""
+    if not isinstance(rows, list) or not rows:
+        return False
+    if len(rows) <= 40:
+        pos = sum(float(r['net_value']) for r in rows if isinstance(r, dict) and isinstance(r.get('net_value'), (int, float)) and r['net_value'] > 0)
+        neg = sum(abs(float(r['net_value'])) for r in rows if isinstance(r, dict) and isinstance(r.get('net_value'), (int, float)) and r['net_value'] < 0)
+        if pos + neg > 0 and abs(pos - neg) / (pos + neg) > 0.65:
+            return True
+    return False
 
 
 def _sync_ticker_orderbook(ticker: str, tentry: dict[str, Any], ob_eod_date: str | None, can_call, safe_call) -> int:
@@ -231,7 +243,7 @@ def hydrate_universe(
                     break
                 if d in trades_map:
                     continue
-                tr_res = safe_call('get_broker_trades', {'symbol': ticker, 'date': d, 'limit': 35})
+                tr_res = safe_call('get_broker_trades', {'symbol': ticker, 'date': d, 'limit': 200})
                 if tr_res and isinstance(tr_res.get('data'), list):
                     trades_map[d] = tr_res['data']
                     hydrated += 1

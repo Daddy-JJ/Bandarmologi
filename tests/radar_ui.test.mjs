@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 
 import {
@@ -86,4 +88,14 @@ test('loadCustomWatchlist and saveCustomWatchlist handle persistence and corrupt
 
   saveCustomWatchlist(null, storage);
   assert.equal(loadCustomWatchlist(storage), null);
+});
+
+test('radar page includes empty-state filter recovery, plain-language glossary, and AI preset question chips', () => {
+  const html = fs.readFileSync(path.resolve('radar.html'), 'utf8');
+  assert.match(html, /class="glossary"/);
+  assert.match(html, /id="radar-ai-presets"/);
+  assert.match(html, /data-ai-question="/);
+
+  const js = fs.readFileSync(path.resolve('assets/js/radar.js'), 'utf8');
+  assert.match(js, /radar-reset-filters/);
 });

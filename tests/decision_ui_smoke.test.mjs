@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import {
   buildCalendarSeries,
+  buildDecisionConfluenceSummary,
   buildLadderPoints,
   groupRequiredConfirmations,
   groupTickersByRating,
@@ -116,4 +117,39 @@ test('buildCalendarSeries distinguishes missing sessions from flat zero and supp
   assert.equal(allSeries.points[1].missing, true);
   assert.equal(allSeries.points[2].value, 15);
   assert.equal(allSeries.points[2].cumulative, 15);
+});
+
+test('buildDecisionConfluenceSummary links Decision v1 with Intel Bandar 21D & Layer 2 cleanly', () => {
+  const bumi = snapshot.decisions.find((d) => d.ticker === 'BUMI');
+  const intelPath = path.resolve('data/bandar_intel.json');
+  const intelSnap = JSON.parse(fs.readFileSync(intelPath, 'utf8'));
+  const bumiIntel = intelSnap.items.find((x) => x.ticker === 'BUMI') || null;
+  const summary = buildDecisionConfluenceSummary(
+    bumi,
+    bumiIntel,
+    { orderBook: { trade_date: '2026-12-11', obi5: -0.1, spread_bps: 60 }, fundamentals: { altman_z: 2.1, altman_zona: 'abu-abu' } },
+    { eodDate: '2026-12-11', tickDate: '2026-12-11' },
+  );
+  assert.ok(summary.postureBadge);
+  assert.ok(summary.headline.includes('BUMI'));
+  assert.ok(Array.isArray(summary.evidenceFor));
+  assert.ok(Array.isArray(summary.blockersAndRisks) && summary.blockersAndRisks.length >= 1);
+  assert.match(summary.intelHref, /^intel-bandar\.html\?ticker=BUMI/);
+  assert.match(summary.provenance, /EOD/);
+
+  const noIntel = buildDecisionConfluenceSummary(bumi, null, null, null);
+  assert.ok(noIntel.blockersAndRisks.length >= 1);
+  assert.equal(noIntel.intelHref, 'intel-bandar.html?ticker=BUMI');
+
+  const bearOb = buildDecisionConfluenceSummary(
+    bumi,
+    null,
+    { orderBook: { slot: 'EOD', trade_date: null, obi5: -0.35, spread_bps: 42 } },
+    null,
+  );
+  assert.ok(!bearOb.evidenceFor.some((x) => /OBI5/i.test(x)), 'Negative OBI5 must not sit under supporting evidence');
+  assert.ok(bearOb.blockersAndRisks.some((x) => /Order Book \(EOD\): OBI5/i.test(x)));
+
+  const js = fs.readFileSync(path.resolve('assets/js/decision.js'), 'utf8');
+  assert.match(js, /preset-chip-btn/);
 });

@@ -58,6 +58,10 @@
         Radar Smart Money
         <span class="nav-count" id="count-radar">—</span>
       </a>
+      <a class="nav-item" href="intel-bandar.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+        Intel Bandar
+      </a>
       <div class="nav-label">Decision</div>
       <a class="nav-item" href="decision.html">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>
@@ -162,6 +166,28 @@
             <div class="radar-broker-out" id="broker-scan-out" aria-live="polite"></div>
           </div>
 
+          <details class="glossary" id="radar-glossary">
+            <summary>Panduan Cepat Trader: Membaca Sensing Awal, OBI5/Spread, Bootstrap &amp; Altman Z-Score</summary>
+            <div class="glossary-grid">
+              <div class="glossary-item">
+                <b>Skor Sensing (0–100) vs Rating Decision v1</b>
+                Sensing mendeteksi akumulasi dini dari flow EOD, tick asing, dan order book — tetapi <i>bukan</i> sinyal beli otomatis. Cek Rating A/B &amp; R:R di halaman Audit Decision.
+              </div>
+              <div class="glossary-item">
+                <b>Apa arti Status Bootstrap (&lt;10 sesi)?</b>
+                Emiten LQ45/Dinamis yang baru direkam harian belum memiliki riwayat 10–21 sesi untuk validasi tren Decision v1. Jangan menyamakan data bootstrap dengan setup matang.
+              </div>
+              <div class="glossary-item">
+                <b>OBI5 &amp; Spread bps (Order Book)</b>
+                OBI5 positif (+0,10 s.d. +1,00) menandakan minat bid 5 level lebih tebal dari offer. Spread tinggi (&gt;60 bps) berarti biaya slippage lebih besar saat entry/exit.
+              </div>
+              <div class="glossary-item">
+                <b>Neraca · Altman Z-Score</b>
+                Z &gt; 2,99 zona aman (non-bank), 1,81–2,99 zona abu-abu, &lt; 1,81 rawan tekanan neraca. Sektor perbankan menggunakan metodologi risiko terpisah (N/A).
+              </div>
+            </div>
+          </details>
+
           <div id="radar-sort-status" class="visually-hidden" role="status"></div>
           <div tabindex="0" role="region" aria-labelledby="radar-table-caption" class="tbl-wrap radar-table-wrap">
             <table id="radar-table" class="radar-table">
@@ -217,6 +243,11 @@
         </div>
         <div class="panel-body">
           <div class="ai-box" id="radar-ai-box">
+            <div class="preset-chips" id="radar-ai-presets" aria-label="Pertanyaan cepat analisa Radar">
+              <button type="button" class="preset-chip-btn" data-ai-question="Saham LQ45 riwayat penuh mana yang paling sejalan antara Akumulasi Kuat, OBI5 positif, dan neraca aman?">Kandidat Paling Selaras</button>
+              <button type="button" class="preset-chip-btn" data-ai-question="Emiten mana di Radar hari ini yang terlihat kuat di permukaan tapi masih bootstrap atau rawan likuiditas/distribusi?">Waspada Jebakan &amp; Bootstrap</button>
+              <button type="button" class="preset-chip-btn" data-ai-question="Bagaimana arah rotasi broker dominan hari ini (asing vs lokal) dan apa prioritas audit berikutnya?">Arah Rotasi Smart Money</button>
+            </div>
             <form class="ai-form" id="radar-ai-form">
               <label class="visually-hidden" for="radar-ai-q">Pertanyaan ke Analisa AI Radar</label>
               <input id="radar-ai-q" type="text" maxlength="400" placeholder="Opsional: mis. Mana kandidat LQ45 paling awal akumulasi &amp; mana yang rawan likuiditas?">

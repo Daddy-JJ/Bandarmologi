@@ -234,6 +234,144 @@ export function buildCalendarSeries(cal, selectedBroker = 'ALL', unit = 'rp') {
   return { dates, brokers, matrix, points };
 }
 
+function fmtNumId(v, digits = 1) {
+  return typeof v === 'number' && Number.isFinite(v)
+    ? v.toLocaleString('id-ID', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+    : '—';
+}
+
+export function buildDecisionConfluenceSummary(d, intelItem = null, layer2Entry = null, sources = null) {
+  const ticker = d?.ticker || intelItem?.ticker || '—';
+  const rating = d?.rating || 'D';
+  const action = d?.decision || 'WAIT_AND_SEE';
+  const actionLabel = DECISION_LABELS[action] ?? action;
+  const phaseLabel = PHASE_LABELS[d?.phase] ?? (d?.phase || '—');
+  const flowLabel = FLOW_LABELS[d?.flow] ?? (d?.flow || '—');
+  const leader = intelItem?.campaign?.leader || null;
+  const cand = intelItem?.campaign?.leaderCandidate || null;
+  const ctx = intelItem?.positionContext || {};
+  const intelPhase = intelItem?.flowPulse?.phase || null;
+  const ob = layer2Entry?.orderBook || null;
+  const fund = layer2Entry?.fundamentals || null;
+  const tf = layer2Entry?.tickFlow || null;
+  const isInsufficient = d?.data_quality_status === 'insufficient' || d?.data_quality_status === 'stale';
+
+  const evidenceFor = [];
+  if (d?.flow === 'strong' || d?.flow === 'moderate') {
+    evidenceFor.push(`Flow v1 berstatus ${flowLabel} pada fase ${phaseLabel} (skor audit ${d?.score?.total ?? '—'}/${d?.score?.max ?? 10}).`);
+  }
+  if (leader) {
+    const shareTxt = ctx.leaderLotShare != null ? ` (${fmtNumId(ctx.leaderLotShare * 100, 1)}% vol 21S)` : '';
+    const gapTxt = ctx.costGapPct != null ? `, gap harga ${fmtPct(ctx.costGapPct, 1)}` : '';
+    evidenceFor.push(`Intel Bandar 21D: Akumulator inti ${leader.brokerCode}${shareTxt}, modal est. ${fmtPrice(leader.netCost)}${gapTxt}.`);
+  } else if (cand) {
+    evidenceFor.push(`Intel Bandar 21D mencatat kandidat ${cand.brokerCode}, belum lolos penuh gate materialitas/konsistensi.`);
+  }
+  const blockersAndRisks = [];
+  if (ob?.obi5 != null) {
+    const obStamp = [ob.slot || 'EOD', ob.trade_date || sources?.orderbookDate].filter(Boolean).join(' ');
+    const spr = ob.spread_bps != null ? `, spread ${fmtNumId(ob.spread_bps, 0)} bps` : '';
+    const obLine = `Order Book (${obStamp}): OBI5 ${fmtPct(ob.obi5 * 100, 0)}${spr}.`;
+    if (ob.obi5 >= 0.05) {
+      evidenceFor.push(obLine);
+    } else if (ob.obi5 <= -0.1) {
+      blockersAndRisks.push(`Tekanan jual di ${obLine}`);
+    } else {
+      evidenceFor.push(`${obLine.slice(0, -1)} (netral).`);
+    }
+  }
+  if (fund?.altman_z != null || fund?.per_ttm != null) {
+    const zPart = fund.altman_z != null ? `Altman Z ${fmtNumId(fund.altman_z, 2)} (${fund.altman_zona || '—'})` : null;
+    const pPart = fund.per_ttm != null ? `PER ${fmtNumId(fund.per_ttm, 1)}×` : null;
+    const fLine = `Neraca & Valuasi: ${[zPart, pPart].filter(Boolean).join(' · ')}.`;
+    if (fund.altman_z != null && fund.altman_z < 1.81) {
+      blockersAndRisks.push(`Waspada ${fLine}`);
+    } else {
+      evidenceFor.push(fLine);
+    }
+  }
+  if (!evidenceFor.length) {
+    evidenceFor.push(`Fase ${phaseLabel} · Flow ${flowLabel}; belum ada konfirmasi akumulasi atau microstructure yang menonjol.`);
+  }
+
+  if (d?.whyNotBuyNow) blockersAndRisks.push(d.whyNotBuyNow);
+  if (d?.data_quality_status === 'stale') {
+    blockersAndRisks.push(`Snapshot ${ticker} per ${d.data_as_of} berstatus kedaluwarsa — perlakukan hanya sebagai audit historis.`);
+  } else if (d?.data_quality_status === 'insufficient') {
+    blockersAndRisks.push(`Histori masih parsial/bootstrap (${d?.number_of_sessions ?? 0} sesi) — sinyal belum matang untuk posisi agresif.`);
+  }
+  if (intelPhase === 'REVERSING') {
+    blockersAndRisks.push('Denyut 3/5/21D Intel Bandar sedang REVERSING (arus pendek berbalik keluar).');
+  }
+  if (ctx.extendedAboveCost && ctx.costGapPct != null) {
+    blockersAndRisks.push(`Harga berjarak ${fmtPct(ctx.costGapPct, 1)} di atas estimasi net cost bandar — rawan pullback.`);
+  }
+  if (ctx.underwater && ctx.costGapPct != null) {
+    blockersAndRisks.push(`Posisi bandar 21D underwater (${fmtPct(ctx.costGapPct, 1)} vs modal) — tunggu konfirmasi reversal beli.`);
+  }
+  if (tf?.foreignNetPct != null && tf.foreignNetPct < -5) {
+    blockersAndRisks.push(`Tape tick asing sedang net jual (${fmtPct(tf.foreignNetPct, 1)}).`);
+  }
+  if (Array.isArray(d?.invalidationConditions) && d.invalidationConditions.length) {
+    blockersAndRisks.push(`Batal skenario bila: ${d.invalidationConditions[0]}`);
+  }
+  if (!blockersAndRisks.length) {
+    blockersAndRisks.push('Wajib patuhi area Stop Loss, ukuran posisi, dan risiko slippage sebelum eksekusi.');
+  }
+
+  let postureTone = 'wait';
+  let postureBadge = `Rating ${rating} · ${actionLabel}`;
+  let headline = `${ticker}: Decision v1 ${actionLabel} (${rating}) — cek konfirmasi sebelum eksekusi.`;
+
+  if (isInsufficient) {
+    postureTone = 'unavail';
+    postureBadge = d?.data_quality_status === 'stale' ? `Data Kedaluwarsa · Rating ${rating}` : 'Bootstrap / Data Belum Cukup';
+    headline = `${ticker}: Cakupan data belum memadai untuk setup aktif (${d?.data_quality_status?.toUpperCase() || 'INSUFFICIENT'}).`;
+  } else if (action === 'BUY_SETUP' && rating === 'A' && intelPhase !== 'REVERSING' && !ctx.extendedAboveCost) {
+    postureTone = 'good';
+    postureBadge = `Setup Siap · Rating A (${actionLabel})`;
+    headline = leader
+      ? `${ticker}: Setup Rating A sejalan dengan akumulator inti ${leader.brokerCode} di 21D.`
+      : `${ticker}: Semua gerbang Decision v1 terpenuhi (Rating A · ${actionLabel}).`;
+  } else if (intelPhase === 'REVERSING' || action === 'WAIT_AND_SEE') {
+    postureTone = rating === 'D' && !leader ? 'bad' : 'wait';
+    postureBadge = leader && action === 'WAIT_AND_SEE'
+      ? `Konflik Sinyal · v1 ${actionLabel} vs ${leader.brokerCode}`
+      : `Tahan (${rating} · ${actionLabel})`;
+    headline = leader && action === 'WAIT_AND_SEE'
+      ? `${ticker}: Intel Bandar 21D mencatat ${leader.brokerCode}, namun Decision v1 tetap menahan (${actionLabel}) karena gerbang trigger/risiko belum lolos.`
+      : `${ticker}: Decision v1 ${actionLabel} (${rating}) — fokus penuhi blocker sebelum mengambil posisi.`;
+  } else if (rating === 'B' || action === 'WATCHLIST_ACTIVE') {
+    postureTone = 'wait';
+    postureBadge = `Pantau Aktif · Rating ${rating}`;
+    headline = leader
+      ? `${ticker}: Kandidat Pantau Aktif selaras dengan akumulator 21D ${leader.brokerCode}; tunggu pemicu akhir.`
+      : `${ticker}: Berstatus ${actionLabel} — menunggu konfirmasi trigger atau validasi R:R.`;
+  }
+
+  const nextTrigger = d?.nextReviewTrigger
+    || d?.requiredConfirmation?.[0]
+    || 'Tinjau ulang setelah pembaruan EOD & broker flow berikutnya.';
+
+  const srcList = [];
+  if (d?.data_as_of || sources?.eodDate) srcList.push(`EOD ${d?.data_as_of || sources?.eodDate}`);
+  if (ob?.trade_date || sources?.orderbookDate) srcList.push(`OB ${ob?.trade_date || sources?.orderbookDate}`);
+  if (tf && sources?.tickDate) srcList.push(`Tick ${sources.tickDate}`);
+  if (fund?.fetched_at || sources?.fundamentalsDate) srcList.push(`Fund ${String(fund?.fetched_at || sources?.fundamentalsDate).slice(0, 10)}`);
+  if (intelItem?.dataAsOf) srcList.push(`Intel ${intelItem.dataAsOf}`);
+
+  return {
+    postureBadge,
+    postureTone: postureTone === 'wait' ? 'warn' : postureTone,
+    headline,
+    evidenceFor: evidenceFor.slice(0, 4),
+    blockersAndRisks: blockersAndRisks.slice(0, 4),
+    nextTrigger,
+    provenance: srcList.length ? `Sumber: ${srcList.join(' · ')}` : `Sumber: EOD ${d?.data_as_of || '—'}`,
+    intelHref: `intel-bandar.html?ticker=${encodeURIComponent(ticker)}`,
+  };
+}
+
 function epTag(kind) {
   const map = {
     FAKTA: ['FAKTA', 'ep-tag ep-fact'],
@@ -1410,19 +1548,85 @@ function layer2ContextSection(ticker, l2, globalSources) {
   );
 }
 
-function aiAnalystSection(d, isStale, layer2Entry) {
+function confluenceSummarySection(d, intelItem, layer2Entry, sources) {
+  const s = buildDecisionConfluenceSummary(d, intelItem, layer2Entry, sources);
+  const box = el('section', null, `trader-takeaway tone-${s.postureTone}`);
+  box.setAttribute('aria-label', 'Intisari Eksekusi dan Konfluensi 3 Lapis');
+
+  const head = el('div', null, 'takeaway-head');
+  const left = el('div', null, 'takeaway-head-left');
+  left.append(el('h3', 'Intisari Eksekusi & Konfluensi 3 Lapis', 'takeaway-title'));
+  const badgeToneMap = { good: 'PASS', warn: 'WARN', bad: 'FAIL', unavail: 'UNAVAILABLE' };
+  const pill = badge(badgeToneMap[s.postureTone] || 'UNAVAILABLE');
+  pill.lastChild.textContent = s.postureBadge;
+  left.append(pill);
+
+  const link = el('a', 'Analisa 21D di Intel Bandar →', 'takeaway-link-btn');
+  link.href = s.intelHref;
+  head.append(left, link);
+
+  const sub = el('p', s.headline, 'takeaway-sub');
+
+  const grid = el('div', null, 'takeaway-grid');
+  const colFor = el('div', null, 'takeaway-col');
+  colFor.append(el('h4', 'Bukti Pendukung (Terukur)'));
+  const ulFor = el('ul');
+  for (const item of s.evidenceFor) ulFor.append(el('li', item));
+  colFor.append(ulFor);
+
+  const colRisk = el('div', null, 'takeaway-col');
+  colRisk.append(el('h4', 'Blocker, Risiko & Celah Data'));
+  const ulRisk = el('ul');
+  for (const item of s.blockersAndRisks) ulRisk.append(el('li', item));
+  colRisk.append(ulRisk);
+  grid.append(colFor, colRisk);
+
+  const foot = el('div', null, 'takeaway-foot');
+  const trig = el('div', null, 'takeaway-trigger');
+  trig.append(el('b', 'Syarat Berikutnya: '), document.createTextNode(s.nextTrigger));
+  const prov = el('div', s.provenance, 'takeaway-provenance');
+  foot.append(trig, prov);
+
+  box.append(head, sub, grid, foot);
+  return box;
+}
+
+function aiAnalystSection(d, isStale, layer2Entry, intelItem = null) {
   const key = `${d.ticker}|${d.data_as_of}|${d.rulesVersion || '1.0.0'}`;
   const wrap = el('div');
   const noteText = isStale
     ? `Perhatian: Snapshot ${d.ticker} per ${d.data_as_of} berstatus kedaluwarsa. Analisa Gemini hanya membahas data historis dan TIDAK mengubah rating ${d.rating}.`
-    : `Gemini merangkum Decision Engine v1 + Order Book + Neraca/Altman Z + Tick OFI (jika dimuat) untuk menyusun Key Takeaways & sisi penyangkal — tidak mengubah rating Python.`;
+    : `Gemini merangkum Decision Engine v1 + Intel Bandar 21D + Order Book + Neraca/Altman Z + Tick OFI untuk menyusun Key Takeaways & sisi penyangkal — tidak mengubah rating Python.`;
   wrap.append(el('p', noteText, 'desk-muted'));
+
+  const presets = el('div', null, 'preset-chips');
+  presets.setAttribute('aria-label', 'Pertanyaan cepat analisa AI');
+  const presetItems = [
+    ['Blocker & Risiko Utama', 'Apa blocker terbesar saat ini, risiko pembatal skenario, dan apa sisi penyangkal utamanya?'],
+    ['Konfluensi 3 Lapis', 'Apakah flow Decision v1 sejalan dengan akumulator 21D Intel Bandar, OBI5 Order Book, dan kesehatan neraca?'],
+    ['Syarat Entry & Batal', 'Kondisi harga, trigger, dan Stop Loss apa yang wajib terpenuhi sebelum saya mengambil keputusan?'],
+  ];
 
   const form = el('form', null, 'ai-panel-actions');
   const input = el('input', null, 'ai-prompt-input');
   input.type = 'text';
   input.placeholder = 'Pertanyaan opsional (mis. Apa key takeaways dari flow, order book & neraca?)';
   input.setAttribute('aria-label', 'Pertanyaan opsional untuk analisa AI');
+
+  for (const [label, q] of presetItems) {
+    const chip = el('button', label, 'preset-chip-btn');
+    chip.type = 'button';
+    chip.setAttribute('aria-pressed', 'false');
+    chip.addEventListener('click', () => {
+      for (const sibling of presets.querySelectorAll('.preset-chip-btn')) {
+        sibling.setAttribute('aria-pressed', String(sibling === chip));
+      }
+      input.value = q;
+      form.requestSubmit();
+    });
+    presets.append(chip);
+  }
+  wrap.append(presets);
 
   const btn = el('button', 'Buat Resume & Key Takeaways (Gemini)', 'ai-btn primary');
   btn.type = 'submit';
@@ -1462,7 +1666,12 @@ function aiAnalystSection(d, isStale, layer2Entry) {
       const resp = await fetch('/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ decision: d, layer2: Object.keys(mergedLayer2).length ? mergedLayer2 : null, question }),
+        body: JSON.stringify({
+          decision: d,
+          layer2: Object.keys(mergedLayer2).length ? mergedLayer2 : null,
+          intel: intelItem || null,
+          question,
+        }),
         signal: AbortSignal.timeout(45000),
       });
       const payload = await resp.json().catch(() => ({}));
@@ -1502,6 +1711,7 @@ function initDecisionPage() {
   let activeTicker = null;
   let totalTickers = 0;
   let layer2Payload = null;
+  const bandarIntelByTicker = new Map();
 
   const setQuadOpen = (open) => {
     quadBody.hidden = !open;
@@ -1602,18 +1812,20 @@ function initDecisionPage() {
     );
 
     const l2Entry = layer2Payload?.byTicker?.[d.ticker] || null;
+    const intelItem = bandarIntelByTicker.get(d.ticker) || null;
     const sources = layer2Payload?.sources || {};
     const boot = l2Entry?.bootstrapStatus;
 
     reportEl.replaceChildren(
       stock,
+      confluenceSummarySection(d, intelItem, l2Entry, sources),
       flowDecisionSection(d),
       planSection(d, isStale),
       evidenceRiskSection(d),
       layer2ContextSection(d.ticker, l2Entry, sources),
       brokerCalendarSection(d.calendar),
       fold(campaignsSection(d.campaigns), 'Bandingkan jendela 5 / 10 / 21 / 63 sesi', true),
-      aiAnalystSection(d, isStale, l2Entry),
+      aiAnalystSection(d, isStale, l2Entry, intelItem),
       fold(basisPanel, 'Fakta mentah, estimasi & komponen skor', false),
     );
 
@@ -1691,10 +1903,12 @@ function initDecisionPage() {
       campaigns: [],
     };
 
+    const intelItem = bandarIntelByTicker.get(ticker) || null;
     reportEl.replaceChildren(
       stock,
+      confluenceSummarySection(synthDecision, intelItem, l2Entry, sources),
       layer2ContextSection(ticker, l2Entry, sources),
-      aiAnalystSection(synthDecision, false, l2Entry),
+      aiAnalystSection(synthDecision, false, l2Entry, intelItem),
     );
     setStatus(
       `${ticker} berasal dari Radar Dinamis / Bootstrap (${boot.observedFlowSessions ?? 0}/${boot.requiredFlowSessions ?? 10} sesi flow). Gunakan Layer 2 Order Book, Tick Live, & AI di bawah sambil menunggu hidrasi histori v1.`,
@@ -1714,14 +1928,24 @@ function initDecisionPage() {
     setStatus('Memuat snapshot keputusan & Layer 2…');
 
     try {
-      const [response, l2Resp] = await Promise.all([
+      const [response, l2Resp, intelResp] = await Promise.all([
         fetch('data/decisions.json', { cache: 'no-cache' }),
         fetch('data/layer2.json', { cache: 'no-cache' }).catch(() => null),
+        fetch('data/bandar_intel.json', { cache: 'no-cache' }).catch(() => null),
       ]);
       if (!response.ok) throw Error(`HTTP ${response.status}`);
       const data = await response.json();
       if (!Array.isArray(data?.decisions)) throw Error('Format snapshot tidak valid');
       layer2Payload = l2Resp && l2Resp.ok ? await l2Resp.json().catch(() => null) : null;
+      const intelData = intelResp && intelResp.ok ? await intelResp.json().catch(() => null) : null;
+      bandarIntelByTicker.clear();
+      if (Array.isArray(intelData?.items)) {
+        for (const it of intelData.items) {
+          if (it?.ticker) bandarIntelByTicker.set(it.ticker, it);
+        }
+        const countIntel = $('count-intel');
+        if (countIntel) countIntel.textContent = String(intelData.summary?.validLeaderCount ?? intelData.items.length);
+      }
 
       const items = new Map(data.decisions.filter((d) => typeof d?.ticker === 'string' && d.ticker.trim()).map((d) => [d.ticker, d]));
       if (!items.size) {

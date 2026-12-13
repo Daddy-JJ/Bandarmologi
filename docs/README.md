@@ -11,6 +11,7 @@
 | [Database spec](database-spec.md) | Penyimpanan berbasis file dan model target |
 | [API spec](api-spec.md) | Kontrak snapshot dan kompatibilitas |
 | [Business rules](business-rules.md) | Perhitungan, hard gates, dan pengendalian risiko |
+| [Adimology target engine](adimology.md) | Rumus target harga bandar, kekuatan broker, hit rate, validasi edge |
 | [Implementation plan](implementation-plan.md) | Urutan tiket, pengujian, dan handoff |
 
 **Urutan baca agent:** [AGENTS.md](../AGENTS.md) → arsitektur → business rules + API → tiket yang sedang dikerjakan. Untuk keadaan aktual, kode dan hasil uji terbaru jadi bukti; spesifikasi target tidak membuktikan fitur sudah ada.

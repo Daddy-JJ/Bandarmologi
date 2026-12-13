@@ -84,6 +84,7 @@ export function resolveStaticPath(pathname) {
   if (clean === '/') clean = '/index.html';
   else if (clean === '/decision') clean = '/decision.html';
   else if (clean === '/radar') clean = '/radar.html';
+  else if (clean === '/intel-bandar') clean = '/intel-bandar.html';
 
   const normalized = posix.normalize(clean.startsWith('/') ? clean : `/${clean}`);
   if (normalized === '/..' || normalized.startsWith('/../')) return null;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildAnalysisPrompt, buildRadarPrompt, compactDecision, FALLBACK_MODELS, handleAnalyzePost, PER_MODEL_TIMEOUT_MS, POST } from '../api/analyze.js';
+import { buildAnalysisPrompt, buildBandarIntelPrompt, buildRadarPrompt, compactBandarIntel, compactDecision, FALLBACK_MODELS, handleAnalyzePost, PER_MODEL_TIMEOUT_MS, POST } from '../api/analyze.js';
 
 const SAMPLE_DECISION = {
   ticker: 'ASII',
@@ -167,4 +167,90 @@ test('PER_MODEL_TIMEOUT_MS stays within serverless budget and buildRadarPrompt b
   assert.ok(prompt.length < 6000, `Prompt should be bounded, got ${prompt.length}`);
   assert.match(prompt, /T0/);
   assert.doesNotMatch(prompt, /T99/);
+});
+
+test('compactBandarIntel and handleAnalyzePost support intel-bandar mode cleanly', async () => {
+  const sampleIntel = {
+    ticker: 'UNTR',
+    dataAsOf: '2026-12-11',
+    lastClose: 25625,
+    decisionRating: 'C',
+    decisionAction: 'WATCHLIST_PASSIVE',
+    status: 'ok',
+    campaign: {
+      window: 21,
+      leader: { brokerCode: 'RX', brokerName: 'Macquarie', netValue: 93095650000, netLot: 38274, netCost: 24323.47, consistency: 0.9048, coverage: 1.0 },
+      leaderCandidate: { brokerCode: 'RX' },
+    },
+    flowPulse: { referenceBroker: 'RX', windowsIdr: { '3': 15387482500, '5': 22614177500, '21': 93095650000 }, phase: 'ACCELERATING', phaseLabelId: 'Meningkat (Akselerasi)' },
+    positionContext: { underwater: false, extendedAboveCost: false, costGapPct: 5.35, leaderLotShare: 0.08, relativeVolume20: 1.12, nearestSupplyReference: 26200 },
+    projection: { valid: false, r1: null, max: null, flags: ['R1_BELOW_MARKET'] },
+    flags: ['R1_BELOW_MARKET', 'EXECUTION_EVIDENCE_UNAVAILABLE'],
+    insights: ['Akumulator inti RX lolos gerbang 21 sesi.'],
+  };
+  const compact = compactBandarIntel(sampleIntel);
+  assert.equal(compact.ticker, 'UNTR');
+  assert.equal(compact.leader.brokerCode, 'RX');
+  const prompt = buildBandarIntelPrompt(sampleIntel, 'Bagaimana kekuatan posisi RX?');
+  assert.match(prompt, /INTEL BANDAR/i);
+  assert.match(prompt, /Bagaimana kekuatan posisi RX\?/);
+
+  const prevKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'dummy-key';
+  try {
+    const res = await handleAnalyzePost(
+      new Request('http://127.0.0.1:8181/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'intel-bandar', intel: sampleIntel, question: 'Analisa ringkas.' }),
+      }),
+      { createInteraction: async () => ({ output_text: '### Posisi Akumulator\n- RX valid 21 sesi.' }) },
+    );
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.mode, 'intel-bandar');
+    assert.equal(json.ticker, 'UNTR');
+  } finally {
+    if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prevKey;
+  }
+});
+
+test('buildBandarIntelPrompt and buildAnalysisPrompt cross-link decision, intel, and layer2 within size budget', async () => {
+  const sampleIntel = {
+    ticker: 'UNTR',
+    dataAsOf: '2026-12-11',
+    lastClose: 25625,
+    decisionRating: 'C',
+    decisionAction: 'WATCHLIST_PASSIVE',
+    status: 'ok',
+    campaign: {
+      window: 21,
+      leader: { brokerCode: 'RX', brokerName: 'Macquarie', netValue: 93095650000, netLot: 38274, netCost: 24323.47, consistency: 0.9048, coverage: 1.0 },
+    },
+    flowPulse: { phase: 'ACCELERATING', windowsIdr: { '3': 15e9, '5': 22e9, '21': 93e9 } },
+    positionContext: { underwater: false, extendedAboveCost: false, costGapPct: 5.35, leaderLotShare: 0.08 },
+    projection: { valid: false, r1: null, max: null, flags: ['R1_BELOW_MARKET'] },
+    flags: ['R1_BELOW_MARKET'],
+  };
+  const layer2Sample = {
+    orderBook: { trade_date: '2026-12-11', slot: 'EOD', obi5: 0.28, spread_bps: 31.2 },
+    fundamentals: { fetched_at: '2026-12-11 18:00:00', altman_z: 3.85, altman_zona: 'aman', per_ttm: 6.4 },
+  };
+
+  const intelPrompt = buildBandarIntelPrompt(sampleIntel, 'Cek konfluensi 3 lapis?', {
+    decision: { ...SAMPLE_DECISION, ticker: 'UNTR', rating: 'C', decision: 'WATCHLIST_PASSIVE' },
+    layer2: layer2Sample,
+  });
+  assert.ok(intelPrompt.length < 10000, `Expected bounded prompt < 10000 chars, got ${intelPrompt.length}`);
+  assert.match(intelPrompt, /RX/);
+  assert.match(intelPrompt, /WATCHLIST_PASSIVE/);
+  assert.match(intelPrompt, /obi5/);
+  assert.match(intelPrompt, /altman_z/);
+  assert.match(intelPrompt, /anti-halusinasi|JANGAN mengarang/i);
+
+  const decisionPrompt = buildAnalysisPrompt(SAMPLE_DECISION, 'Apakah Intel 21D mendukung?', layer2Sample, sampleIntel);
+  assert.ok(decisionPrompt.length < 10000, `Expected bounded prompt < 10000 chars, got ${decisionPrompt.length}`);
+  assert.match(decisionPrompt, /INTEL BANDAR/i);
+  assert.match(decisionPrompt, /ACCELERATING/);
 });

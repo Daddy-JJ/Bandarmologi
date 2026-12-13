@@ -24,6 +24,11 @@ Divalidasi oleh `scripts/radar_contract.py`. Menyajikan layer konteks & sensing 
 ## Serverless API Routes (`/api/mcp` & `/api/analyze`)
 - `GET /api/mcp`: default memanggil `get_data_coverage` (`?action=tick_coverage` atau `?action=tools` juga didukung) dengan cache 15 menit (`X-Cache: HIT|MISS`).
 - `POST /api/mcp`: memanggil salah satu dari 29 tool baca-saja `mesinsaham-data` (`ALLOWED_TOOLS`) dengan cache TTL dan header `Authorization: Bearer <MCP_API_KEY>`.
-- `POST /api/analyze`: menerima mode `decision` (opsional menyertakan `layer2`) atau mode `radar`, menjalankan auto-fallback Free Tier (`gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.5-flash-lite`) saat 429/5xx.
+- `POST /api/analyze`: menerima mode `decision` (opsional menyertakan `layer2`), `radar`, atau `intel-bandar`, menjalankan auto-fallback Free Tier (`gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.5-flash-lite`) saat 429/5xx.
+
+## Kontrak Intel Bandar (`GET /data/bandar_intel.json`)
+Divalidasi oleh `scripts/bandar_contract.py` dan dibangun oleh `scripts/build_bandar_intel.py`:
+- Envelope `{ schemaVersion: "1.0.0", rulesVersion: "bandar-2.0.0", generatedAt, dataAsOf, sources, guardrail, summary, items[] }`.
+- Setiap item menyimpan `campaign` (`leader`, `leaderCandidate`, `topBuyers`, `ineligibleReasons`), `brokerStrength` (21D), `recentStrength` (multi-broker terkini), `flowPulse` (`windowsIdr` 3/5/21D, `phase`, `phaseLabelId`), `positionContext` (`underwater`, `extendedAboveCost`, `costGapPct`, `leaderLotShare`, `relativeVolume20`, `nearestSupplyReference`), `projection` (`valid`, `r1`, `max`, `upsideR1Pct`, `upsideMaxPct`, `components`), `flags`, `flagDescriptions`, dan `insights`.
 
 A plan wajib punya `entryZone`, `stopLoss`, `tp1`, `tp2`, `riskRewardTP1 >= 1.5`, `riskRewardTP2`, `invalidationConditions`, `holdingPeriod`, `positionSizingFormula`. B = `WATCHLIST_ACTIVE`; C = `WATCHLIST_PASSIVE` atau `WAIT_AND_SEE`; D = `WAIT_AND_SEE`. Ini pemetaan kontrak, bukan contoh output pasar. Contoh A–D lengkap harus diekspor dari fixture yang lulus dan dilabel non-produksi. Perubahan breaking naikkan major; field aditif harus ditoleransi UI dan disertai test kompatibilitas.

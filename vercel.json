@@ -17,7 +17,7 @@
   },
   "headers": [
     {
-      "source": "/data/(dashboard|decisions|radar|layer2)\\.json",
+      "source": "/data/(dashboard|decisions|radar|layer2|bandar_intel)\\.json",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=0, s-maxage=300, stale-while-revalidate=3600" }
       ]

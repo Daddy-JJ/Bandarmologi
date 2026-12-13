@@ -302,7 +302,12 @@ function initRadarPage() {
     });
 
     if (!filtered.length) {
-      tbody.innerHTML = '<tr><td colspan="10" class="num-mut">Tidak ada emiten yang cocok dengan filter aktif.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="10">
+        <div class="empty-recovery">
+          <div>Tidak ada emiten Radar yang cocok dengan filter aktif saat ini.</div>
+          <button type="button" class="btn-reset-filter" id="radar-reset-filters">Reset Semua Filter</button>
+        </div>
+      </td></tr>`;
       return;
     }
 
@@ -548,6 +553,26 @@ function initRadarPage() {
     elFilter?.addEventListener('change', renderRows);
   }
   filterQuery?.addEventListener('input', renderRows);
+
+  tbody?.addEventListener('click', (e) => {
+    if (!e.target.closest?.('#radar-reset-filters')) return;
+    if (filterUniverse) filterUniverse.value = 'all';
+    if (filterTag) filterTag.value = 'all';
+    if (filterHealth) filterHealth.value = 'all';
+    if (filterQuery) filterQuery.value = '';
+    renderRows();
+  });
+
+  const aiPresets = document.getElementById('radar-ai-presets');
+  aiPresets?.addEventListener('click', (e) => {
+    const chip = e.target.closest?.('button[data-ai-question]');
+    if (!chip || !aiQ || !aiForm) return;
+    for (const btn of aiPresets.querySelectorAll('.preset-chip-btn')) {
+      btn.setAttribute('aria-pressed', String(btn === chip));
+    }
+    aiQ.value = chip.dataset.aiQuestion || '';
+    aiForm.requestSubmit();
+  });
 
   btnEditWatchlist?.addEventListener('click', openWatchlistModal);
   wlCloseBtn?.addEventListener('click', () => wlDialog?.close());
