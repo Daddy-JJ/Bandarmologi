@@ -79,21 +79,22 @@ jobs:
         run: |
           git config user.name "bandarmology-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          sync_date=$(python - <<'PY'
-          import json
-          print((json.load(open('data/decisions.json', encoding='utf-8')).get('dataAsOf') or 'latest'))
-          PY
-          )
+          sync_date=$(python -c "import json; print(json.load(open('data/decisions.json', encoding='utf-8')).get('dataAsOf') or 'latest')")
           git add data/raw/mcp_store.json data/dashboard.json data/decisions.json data/radar.json data/layer2.json
           git commit -m "chore(data): daily sync ${sync_date}"
           git pull --rebase origin main
           git push origin main
 
       - name: Trigger Vercel Deploy Hook (optional fallback)
-        if: steps.diff.outputs.changed == 'true' && secrets.VERCEL_DEPLOY_HOOK_URL != ''
+        if: steps.diff.outputs.changed == 'true'
         env:
           HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
-        run: curl -fsS -X POST "$HOOK_URL"
+        run: |
+          if [ -n "$HOOK_URL" ]; then
+            curl -fsS -X POST "$HOOK_URL"
+          else
+            echo "VERCEL_DEPLOY_HOOK_URL belum diset; mengandalkan integrasi Git Vercel / VERCEL_CI_ENABLED."
+          fi
 
       - name: Deploy updated production build to Vercel CLI (when VERCEL_CI_ENABLED)
         if: steps.diff.outputs.changed == 'true' && vars.VERCEL_CI_ENABLED == 'true'

@@ -1,7 +1,19 @@
-# Register local Windows Task Scheduler fallback triggers at 18:00, 19:30, and 21:00 WIB (Mon-Fri).
+# Register local Windows Task Scheduler triggers at 18:00, 19:30, and 21:00 WIB (Mon-Fri).
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $TaskName = 'BandarmologyDailyUpdate'
+
+$PythonExe = Get-Command python -All -ErrorAction SilentlyContinue |
+  Where-Object { $_.Source -and ($_.Source -notlike '*\WindowsApps\*') } |
+  Select-Object -First 1 -ExpandProperty Source
+
+if (-not $PythonExe) {
+  $PythonExe = Get-ChildItem "$env:LOCALAPPDATA\Python" -Filter 'python.exe' -Recurse -ErrorAction SilentlyContinue |
+    Select-Object -First 1 -ExpandProperty FullName
+}
+if (-not $PythonExe) {
+  throw 'Tidak dapat menemukan instalasi python.exe asli (bukan WindowsApps stub).'
+}
 
 $triggers = @(
   (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At '18:00'),
@@ -10,7 +22,7 @@ $triggers = @(
 )
 
 $action = New-ScheduledTaskAction `
-  -Execute 'python' `
+  -Execute $PythonExe `
   -Argument 'scripts/daily_update.py --allow-catchup' `
   -WorkingDirectory $RepoRoot
 
@@ -27,4 +39,4 @@ Register-ScheduledTask `
   -Description 'Daily Bandarmology IDX MCP sync & engine rebuild (18:00, fallback 19:30 & 21:00 WIB)' `
   -Force | Out-Null
 
-Write-Host "Registered Windows scheduled task '$TaskName' at 18:00, 19:30, and 21:00 (Mon-Fri)."
+Write-Host "Registered Windows scheduled task '$TaskName' using $PythonExe at 18:00, 19:30, and 21:00 (Mon-Fri)."

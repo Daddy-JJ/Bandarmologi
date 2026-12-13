@@ -46,4 +46,10 @@ test('daily-update workflow runs Mon-Fri at 18:00, 19:30, and 21:00 WIB (UTC 11:
   assert.match(dailyWf, /30 12 \* \* 1-5/);
   assert.match(dailyWf, /0 14 \* \* 1-5/);
   assert.match(dailyWf, /daily_update\.py/);
+  // GitHub Actions rejects workflows that reference `secrets.*` inside `if:` expressions
+  for (const line of dailyWf.split(/\r?\n/)) {
+    if (/^\s*if:/.test(line)) {
+      assert.doesNotMatch(line, /\bsecrets\./, `Workflow if: condition must not reference secrets: ${line}`);
+    }
+  }
 });
