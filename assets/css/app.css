@@ -165,8 +165,175 @@ a { color: inherit; text-decoration: none; }
   text-transform: uppercase; padding: 2px 6px; border-radius: 3px;
   border: 1px solid transparent; white-space: nowrap;
 }
-.chip-asing { background: color-mix(in srgb, #3b82f6 20%, transparent); color: #93c5fd; border-color: color-mix(in srgb, #3b82f6 40%, transparent); }
-.chip-lokal { background: var(--color-muted); color: var(--color-muted-foreground); border-color: var(--color-border); }
+.chip-asing { background: color-mix(in srgb, var(--brk-foreign) 18%, transparent); color: var(--brk-foreign-ink); border-color: color-mix(in srgb, var(--brk-foreign) 45%, transparent); }
+.chip-bumn { background: color-mix(in srgb, var(--brk-bumn) 18%, transparent); color: var(--brk-bumn-ink); border-color: color-mix(in srgb, var(--brk-bumn) 45%, transparent); }
+.chip-lokal { background: color-mix(in srgb, var(--brk-local) 18%, transparent); color: var(--brk-local-ink); border-color: color-mix(in srgb, var(--brk-local) 45%, transparent); }
+
+/* ---------- Kategori Broker (Lokal=Ungu, BUMN=Hijau, Asing=Merah) & Hover ---------- */
+.brk-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.is-local .brk-dot,
+.brk-dot.is-local { background: var(--brk-local); }
+.is-bumn .brk-dot,
+.brk-dot.is-bumn { background: var(--brk-bumn); }
+.is-foreign .brk-dot,
+.brk-dot.is-foreign { background: var(--brk-foreign); }
+
+.brk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--font-heading);
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid var(--color-border);
+  white-space: nowrap;
+  cursor: help;
+}
+.brk-pill.is-local {
+  border-color: color-mix(in srgb, var(--brk-local) 52%, var(--color-border));
+  background: color-mix(in srgb, var(--brk-local) 14%, transparent);
+  color: var(--brk-local-ink);
+}
+.brk-pill.is-bumn {
+  border-color: color-mix(in srgb, var(--brk-bumn) 52%, var(--color-border));
+  background: color-mix(in srgb, var(--brk-bumn) 14%, transparent);
+  color: var(--brk-bumn-ink);
+}
+.brk-pill.is-foreign {
+  border-color: color-mix(in srgb, var(--brk-foreign) 52%, var(--color-border));
+  background: color-mix(in srgb, var(--brk-foreign) 14%, transparent);
+  color: var(--brk-foreign-ink);
+}
+
+.brk-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 11.5px;
+  color: var(--color-muted-foreground);
+}
+.brk-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.quick-chip.is-local,
+.chip-btn.is-local {
+  border-color: color-mix(in srgb, var(--brk-local) 55%, var(--color-border));
+  color: var(--brk-local-ink);
+}
+.quick-chip.is-local[aria-pressed="true"],
+.chip-btn.is-local[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--brk-local) 22%, transparent);
+  border-color: var(--brk-local);
+}
+.quick-chip.is-bumn,
+.chip-btn.is-bumn {
+  border-color: color-mix(in srgb, var(--brk-bumn) 55%, var(--color-border));
+  color: var(--brk-bumn-ink);
+}
+.quick-chip.is-bumn[aria-pressed="true"],
+.chip-btn.is-bumn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--brk-bumn) 22%, transparent);
+  border-color: var(--brk-bumn);
+}
+.quick-chip.is-foreign,
+.chip-btn.is-foreign {
+  border-color: color-mix(in srgb, var(--brk-foreign) 55%, var(--color-border));
+  color: var(--brk-foreign-ink);
+}
+.quick-chip.is-foreign[aria-pressed="true"],
+.chip-btn.is-foreign[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--brk-foreign) 22%, transparent);
+  border-color: var(--brk-foreign);
+}
+.quick-chip,
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+table.cal .c-brk.is-local,
+.calendar th.is-local {
+  color: var(--brk-local-ink);
+  border-top: 2px solid var(--brk-local);
+}
+table.cal .c-brk.is-bumn,
+.calendar th.is-bumn {
+  color: var(--brk-bumn-ink);
+  border-top: 2px solid var(--brk-bumn);
+}
+table.cal .c-brk.is-foreign,
+.calendar th.is-foreign {
+  color: var(--brk-foreign-ink);
+  border-top: 2px solid var(--brk-foreign);
+}
+
+/* ---------- AI Markdown Formatted Output (Zero-XSS DOM Nodes) ---------- */
+.ai-meta-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-muted);
+  font-family: var(--font-heading);
+  font-size: 11.5px;
+  color: var(--color-muted-foreground);
+}
+.ai-h {
+  margin: 14px 0 6px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--color-foreground);
+  letter-spacing: -0.01em;
+}
+.ai-h:first-child { margin-top: 2px; }
+.ai-p {
+  margin: 0 0 8px;
+  line-height: 1.62;
+  color: var(--color-foreground);
+}
+.ai-list {
+  margin: 4px 0 10px;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+.ai-list li {
+  line-height: 1.58;
+  color: var(--color-foreground);
+}
+.ai-output strong {
+  color: var(--color-foreground);
+  font-weight: 600;
+}
+.ai-output em {
+  color: var(--color-muted-foreground);
+  font-style: italic;
+}
+.ai-code {
+  font-family: var(--font-heading);
+  font-size: 0.86em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--color-border);
+  background: var(--color-muted);
+  color: var(--flow-buy-ink);
+}
 
 .tag {
   display: inline-block; font-family: var(--font-heading);

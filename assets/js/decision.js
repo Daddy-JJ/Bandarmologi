@@ -1,6 +1,6 @@
 'use strict';
 
-import { callMcpTool, esc, fmtIDR, fmtPct, fmtPrice, sortDesc } from './lib.js';
+import { callMcpTool, esc, fmtIDR, fmtPct, fmtPrice, getBrokerMeta, renderAiMarkdown, sortDesc } from './lib.js';
 
 const numFmt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 const intFmt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
@@ -870,6 +870,23 @@ function evidenceRiskSection(d) {
 }
 
 // ---------- Section 4: Kalender Flow Broker (Visual Chart + Audit Table Toggle) ----------
+function brokerLegendNode() {
+  const wrap = el('span', null, 'brk-legend');
+  wrap.setAttribute('aria-label', 'Legenda warna kategori broker BEI');
+  for (const [cls, text] of [
+    ['is-local', 'Lokal (Ungu)'],
+    ['is-bumn', 'BUMN (Hijau)'],
+    ['is-foreign', 'Asing (Merah)'],
+  ]) {
+    const item = el('span', null, `brk-legend-item ${cls}`);
+    const dot = el('i', null, 'brk-dot');
+    dot.setAttribute('aria-hidden', 'true');
+    item.append(dot, document.createTextNode(text));
+    wrap.append(item);
+  }
+  return wrap;
+}
+
 function brokerCalendarSection(cal) {
   const rawDates = Array.isArray(cal?.dates) ? [...cal.dates].sort() : [];
   const rawBrokers = Array.isArray(cal?.brokers) ? [...cal.brokers].sort() : [];
@@ -917,6 +934,7 @@ function brokerCalendarSection(cal) {
     makeLegend('sell', 'Net Jual (SELL)'),
     makeLegend('line', 'Kumulatif periode'),
     makeLegend('miss', 'Tidak ada record (UNAVAILABLE — bukan 0)', 'MISSING'),
+    brokerLegendNode(),
   );
 
   const chartWrap = el('div', null, 'cal-chart-wrap');
@@ -945,23 +963,48 @@ function brokerCalendarSection(cal) {
       left.append(document.createTextNode(' · Kumulatif: '), el('strong', formatMetric(p.cumulative)));
     }
 
-    const detailStr = p.parts.map((pt) => {
-      if (pt.missing) return `${pt.brokerCode}: UNAVAILABLE`;
-      const r = pt.row;
-      return `${pt.brokerCode}: Beli ${fmtIDR(r.buyValue)} (${fmtLot(r.buyVolume)}) · Jual ${fmtIDR(r.sellValue)} (${fmtLot(r.sellVolume)}) · Avg ${fmtPrice(r.buyAvgPrice)} / ${fmtPrice(r.sellAvgPrice)}`;
-    }).join(' | ');
-    inspector.replaceChildren(left, el('span', detailStr, 'desk-muted'));
+    const detailWrap = el('div', null, 'cal-filter-group');
+    p.parts.forEach((pt, idx) => {
+      if (idx > 0) detailWrap.append(el('span', '|', 'desk-muted'));
+      const bm = getBrokerMeta(pt.brokerCode);
+      const pill = el('span', null, `brk-pill ${bm.colorClass}`);
+      pill.title = bm.tooltip;
+      const dot = el('i', null, 'brk-dot');
+      dot.setAttribute('aria-hidden', 'true');
+      pill.append(dot, document.createTextNode(bm.code));
+      const statTxt = pt.missing
+        ? ': UNAVAILABLE'
+        : `: Beli ${fmtIDR(pt.row.buyValue)} (${fmtLot(pt.row.buyVolume)}) · Jual ${fmtIDR(pt.row.sellValue)} (${fmtLot(pt.row.sellVolume)}) · Avg ${fmtPrice(pt.row.buyAvgPrice)} / ${fmtPrice(pt.row.sellAvgPrice)}`;
+      detailWrap.append(pill, el('span', statTxt, 'desk-muted'));
+    });
+    inspector.replaceChildren(left, detailWrap);
   };
 
   const renderChart = () => {
     const { points, matrix } = buildCalendarSeries(cal, selectedBroker, unit);
 
-    // Sync broker chips
+    // Sync broker chips with 3-way color & hover tooltip
     const opts = rawBrokers.length > 1 ? ['ALL', ...rawBrokers] : [...rawBrokers];
     brokerGroup.replaceChildren(...opts.map((b) => {
-      const btn = el('button', b === 'ALL' ? `Semua (${rawBrokers.join('+')})` : b, 'quick-chip');
+      if (b === 'ALL') {
+        const btn = el('button', `Semua (${rawBrokers.join('+')})`, 'quick-chip');
+        btn.type = 'button';
+        btn.title = 'Gabungkan net flow semua broker terpantau';
+        btn.setAttribute('aria-pressed', String(selectedBroker === 'ALL'));
+        btn.addEventListener('click', () => {
+          selectedBroker = 'ALL';
+          renderChart();
+        });
+        return btn;
+      }
+      const bm = getBrokerMeta(b);
+      const btn = el('button', null, `quick-chip ${bm.colorClass}`);
       btn.type = 'button';
+      btn.title = bm.tooltip;
       btn.setAttribute('aria-pressed', String(selectedBroker === b));
+      const dot = el('i', null, 'brk-dot');
+      dot.setAttribute('aria-hidden', 'true');
+      btn.append(dot, document.createTextNode(bm.code));
       btn.addEventListener('click', () => {
         selectedBroker = b;
         renderChart();
@@ -1125,9 +1168,20 @@ function brokerCalendarSection(cal) {
     const table = el('table', null, 'calendar');
     table.append(el('caption', `Audit net ${unit === 'lot' ? 'lot' : 'value (Rp)'} harian per broker — BUY berarti net beli broker, bukan rekomendasi beli`));
     const head = table.createTHead().insertRow();
-    ['Tanggal', ...rawBrokers].forEach((name) => {
-      const th = el('th', name);
+    ['Tanggal', ...rawBrokers].forEach((name, idx) => {
+      const th = el('th');
       th.scope = 'col';
+      if (idx === 0) {
+        th.textContent = name;
+      } else {
+        const bm = getBrokerMeta(name);
+        th.className = bm.colorClass;
+        th.title = bm.tooltip;
+        const dot = el('i', null, 'brk-dot');
+        dot.setAttribute('aria-hidden', 'true');
+        dot.style.marginRight = '4px';
+        th.append(dot, document.createTextNode(bm.code));
+      }
       head.append(th);
     });
     const body = table.createTBody();
@@ -1223,11 +1277,21 @@ function campaignsSection(list) {
     const sorted = [...items].sort((a, b) => (b.windows?.[winKey]?.netValue ?? -1e18) - (a.windows?.[winKey]?.netValue ?? -1e18));
     for (const c of sorted) {
       const w = c.windows?.[winKey] || {};
+      const bm = getBrokerMeta(c.brokerCode, c.brokerName, c.brokerOrigin);
       const tr = body.insertRow();
-      const rh = el('th', `${c.brokerCode}${c.brokerName ? ` · ${c.brokerName}` : ''}`);
+      const rh = el('th', null, bm.colorClass);
       rh.scope = 'row';
+      rh.title = bm.tooltip;
+      const dot = el('i', null, 'brk-dot');
+      dot.setAttribute('aria-hidden', 'true');
+      dot.style.marginRight = '6px';
+      rh.append(dot, document.createTextNode(`${bm.code} · ${bm.name}`));
       tr.append(rh);
-      tr.append(el('td', c.brokerOrigin || 'unknown'));
+      const originTd = el('td');
+      const originChip = el('span', bm.categoryLabel, `chip ${bm.chipClass}`);
+      originChip.title = bm.tooltip;
+      originTd.append(originChip);
+      tr.append(originTd);
       const clsLabel = c.rotation ? `${c.classification} (rotasi)` : c.classification;
       tr.append(el('td', clsLabel));
       tr.append(el('td', w.observedSessions ? `${w.buyDays ?? 0}/${w.observedSessions} (${w.buyDayRatio != null ? `${Math.round(w.buyDayRatio * 100)}%` : '—'})` : '—'));
@@ -1636,10 +1700,9 @@ function aiAnalystSection(d, isStale, layer2Entry, intelItem = null) {
   out.setAttribute('role', 'status');
   const cached = aiCache.get(`${key}|`);
   if (cached) {
-    out.textContent = cached;
+    renderAiMarkdown(out, cached, { muted: false });
   } else {
-    out.textContent = 'Klik tombol di atas untuk menyusun Key Takeaways & Second Opinion berbasis seluruh layer data terkumpul.';
-    out.classList.add('desk-muted');
+    renderAiMarkdown(out, 'Klik tombol di atas atau pilih pertanyaan cepat untuk menyusun Key Takeaways & Second Opinion berbasis seluruh layer data terkumpul.', { muted: true });
   }
 
   form.addEventListener('submit', async (e) => {
@@ -1648,14 +1711,12 @@ function aiAnalystSection(d, isStale, layer2Entry, intelItem = null) {
     const live = layer2LiveCache.get(d.ticker);
     const cacheKey = `${key}|${Boolean(live?.tickBundle)}|${Boolean(live?.amOrderbook)}|${Boolean(live?.fundamentals)}|${question}`;
     if (aiCache.has(cacheKey)) {
-      out.classList.remove('desk-muted');
-      out.textContent = aiCache.get(cacheKey);
+      renderAiMarkdown(out, aiCache.get(cacheKey), { muted: false });
       return;
     }
     btn.disabled = true;
     btn.textContent = 'Menyusun Resume AI…';
-    out.classList.remove('desk-muted');
-    out.textContent = 'Menghubungi endpoint /api/analyze (auto-fallback model Free Tier aktif)…';
+    renderAiMarkdown(out, 'Menghubungi endpoint /api/analyze (auto-fallback model Free Tier aktif)…', { muted: false });
     try {
       const mergedLayer2 = {
         ...(layer2Entry || {}),
@@ -1680,10 +1741,10 @@ function aiAnalystSection(d, isStale, layer2Entry, intelItem = null) {
       const header = `[Model: ${payload.model || 'gemini-4-hydrogen'}${payload.fallbackUsed ? ' (fallback)' : ''} · Snapshot: ${d.data_as_of}${isStale ? ' (HISTORI / STALE)' : ''}]\n\n`;
       const full = header + text;
       aiCache.set(cacheKey, full);
-      out.textContent = full;
+      renderAiMarkdown(out, full, { muted: false });
     } catch (err) {
       const msg = String(err?.message || 'Terjadi kesalahan').replace(/\.+$/, '');
-      out.textContent = `Analisa AI belum tersedia: ${msg}. Pastikan GEMINI_API_KEY diset di .env.local (lokal) atau Environment Variable Vercel.`;
+      renderAiMarkdown(out, `Analisa AI belum tersedia: ${msg}. Pastikan GEMINI_API_KEY diset di .env.local (lokal) atau Environment Variable Vercel.`, { muted: false });
     } finally {
       btn.disabled = false;
       btn.textContent = 'Buat Resume & Key Takeaways (Gemini)';

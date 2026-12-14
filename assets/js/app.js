@@ -3,7 +3,7 @@
    Vanilla ESM, tanpa build step: bisa dibuka langsung atau di-host statis.
    ========================================================================== */
 
-import { num, rp, pct, cell, dow, dmy, dayOnly, monthShort, sign, tagClass, esc, flowBars, divergeBars, sortDesc, sortWeeksDesc, renderIhsgChart, renderBreadthChart } from "./lib.js";
+import { num, rp, pct, cell, dow, dmy, dayOnly, monthShort, sign, tagClass, esc, flowBars, divergeBars, sortDesc, sortWeeksDesc, renderIhsgChart, renderBreadthChart, getBrokerMeta, brokerLegendHtml } from "./lib.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -173,8 +173,8 @@ function render() {
 
 /* ---------------------------------------------------------------- shared bits */
 function pairBadge(p) {
-  const cls = p.origin === "ASING" ? "chip-asing" : "chip-lokal";
-  return `<span class="chip ${cls}">${p.origin}</span>`;
+  const m = getBrokerMeta(p.broker, p.brokerName, p.origin);
+  return `<span class="chip ${m.chipClass} ${m.colorClass}" title="${esc(m.tooltip)}"><i class="brk-dot" aria-hidden="true"></i>${esc(m.categoryLabel)}</span>`;
 }
 
 function kpi(label, value, foot, cls = "") {
@@ -209,8 +209,10 @@ function openDrawer(code, trigger = null) {
   const dec = state.decisions.get(p.ticker);
   const t = state.data.tickers[p.ticker];
 
+  const bmDrawer = getBrokerMeta(p.broker, p.brokerName, p.origin);
   $("#drawer-title").textContent = `${p.broker} · ${p.ticker}`;
-  $("#drawer-sub").innerHTML = `${esc(p.brokerName)} · <span class="tag ${tagClass(p.verdict)}">${esc(p.verdict)}</span>`;
+  $("#drawer-title").title = bmDrawer.tooltip;
+  $("#drawer-sub").innerHTML = `<span class="brk-pill ${bmDrawer.colorClass}" title="${esc(bmDrawer.tooltip)}"><i class="brk-dot" aria-hidden="true"></i>${esc(bmDrawer.name)} (${esc(bmDrawer.categoryLabel)})</span> · <span class="tag ${tagClass(p.verdict)}">${esc(p.verdict)}</span>`;
 
   const rows = [
     [`Net ${dates.length} sesi`, `<b class="${sign(p.net24)}">${rp(p.net24)}</b>`],
@@ -341,11 +343,11 @@ function viewRingkasan() {
         <div class="panel-body">
           <div class="kpi-label">Akumulasi terbesar</div>
           <div style="font-size:12px;line-height:1.5;margin-bottom:5px">
-            ${accW.map((x) => `<span class="mono">${x.p.code}</span> <b class="up">${rp(x.v)}</b>`).join(" · ") || '<span class="mut">tidak ada yang dominan</span>'}
+            ${accW.map((x) => { const m = getBrokerMeta(x.p.broker, x.p.brokerName, x.p.origin); return `<span class="mono" title="${esc(m.tooltip)}"><i class="brk-dot ${m.colorClass}" aria-hidden="true" style="margin-right:3px"></i>${esc(x.p.code)}</span> <b class="up">${rp(x.v)}</b>`; }).join(" · ") || '<span class="mut">tidak ada yang dominan</span>'}
           </div>
           <div class="kpi-label">Distribusi terbesar</div>
           <div style="font-size:12px;line-height:1.5">
-            ${disW.map((x) => `<span class="mono">${x.p.code}</span> <b class="dn">${rp(x.v)}</b>`).join(" · ") || '<span class="mut">—</span>'}
+            ${disW.map((x) => { const m = getBrokerMeta(x.p.broker, x.p.brokerName, x.p.origin); return `<span class="mono" title="${esc(m.tooltip)}"><i class="brk-dot ${m.colorClass}" aria-hidden="true" style="margin-right:3px"></i>${esc(x.p.code)}</span> <b class="dn">${rp(x.v)}</b>`; }).join(" · ") || '<span class="mut">—</span>'}
           </div>
         </div>
       </div>`;
@@ -394,15 +396,15 @@ function viewRingkasan() {
 
   const scoreRows = topAcc
     .map(
-      (p) => `<tr class="clickable" data-code="${p.code}">
-        <td class="l"><span class="tick">${p.code}</span> ${pairBadge(p)}</td>
+      (p) => { const bm = getBrokerMeta(p.broker, p.brokerName, p.origin); return `<tr class="clickable" data-code="${p.code}">
+        <td class="l"><span class="tick" title="${esc(bm.tooltip)}">${p.code}</span> ${pairBadge(p)}</td>
         <td class="l"><b class="${p.score.score >= 8 ? "up" : p.score.score >= 5 ? "warn" : "dn"}">${p.score.score}/10</b></td>
         <td class="up">${rp(p.net24)}</td>
         <td>${p.buyDays}/${p.buyDays + p.sellDays}</td>
         <td>${p.netCost === null ? "—" : num(p.netCost)}</td>
         <td class="${sign(p.unreal)}">${pct(p.unreal)}</td>
         <td class="l"><span class="tag ${tagClass(p.verdict)}">${esc(p.verdict)}</span></td>
-      </tr>`,
+      </tr>`; }
     )
     .join("");
 
@@ -487,7 +489,8 @@ function viewKalender() {
   head1.push("</tr><tr>");
   tickers.forEach((t) => {
     pairs.filter((p) => p.ticker === t).forEach((p) => {
-      head1.push(`<th class="c-brk" title="${esc(p.brokerName)} · ${esc(p.verdict)} · ${rp(p.net24)}">${p.broker}</th>`);
+      const bm = getBrokerMeta(p.broker, p.brokerName, p.origin);
+      head1.push(`<th class="c-brk ${bm.colorClass}" title="${esc(bm.tooltip)} · ${esc(p.verdict)} · ${rp(p.net24)}"><i class="brk-dot" aria-hidden="true" style="margin-right:3px"></i>${p.broker}</th>`);
     });
     head1.push(`<th class="c-pct">%</th>`);
   });
@@ -541,6 +544,7 @@ function viewKalender() {
         <span><i style="background:var(--flow-buy)"></i>net beli</span>
         <span><i style="background:var(--flow-sell)"></i>net jual</span>
         <span><i style="background:var(--color-muted)"></i>tipis</span>
+        ${brokerLegendHtml()}
       </div>
     </div>
     <div class="cal-scroll">
@@ -569,8 +573,8 @@ function viewKampanye() {
 
   const body = rows
     .map(
-      (p) => `<tr class="clickable" data-code="${p.code}">
-      <td class="l"><span class="tick">${p.code}</span><div class="em">${esc(p.brokerName)}</div></td>
+      (p) => { const bm = getBrokerMeta(p.broker, p.brokerName, p.origin); return `<tr class="clickable" data-code="${p.code}">
+      <td class="l"><span class="tick" title="${esc(bm.tooltip)}">${p.code}</span><div class="em" title="${esc(bm.tooltip)}">${esc(bm.name)}</div></td>
       <td>${pairBadge(p)}</td>
       <td class="l"><span class="tag ${tagClass(p.verdict)}">${esc(p.verdict)}</span></td>
       <td class="${sign(p.net24)}">${rp(p.net24)}</td>
@@ -581,7 +585,7 @@ function viewKampanye() {
       <td>${p.absorp === null ? "—" : num(p.absorp, 2) + "%"}</td>
       <td>${num(p.corr, 2)}</td>
       <td>${p.costPos === null ? "—" : num(p.costPos) + "%"}</td>
-    </tr>`,
+    </tr>`; }
     )
     .join("");
 
@@ -649,8 +653,9 @@ function viewSerok() {
   const body = rows
     .map((p) => {
       const below = (p.unreal ?? 0) > 0;
+      const bm = getBrokerMeta(p.broker, p.brokerName, p.origin);
       return `<tr class="clickable" data-code="${p.code}">
-      <td class="l"><span class="tick">${p.code}</span><div class="em">${esc(p.brokerName)}</div></td>
+      <td class="l"><span class="tick" title="${esc(bm.tooltip)}">${p.code}</span><div class="em" title="${esc(bm.tooltip)}">${esc(bm.name)}</div></td>
       <td>${pairBadge(p)}</td>
       <td class="${sign(p.net24)}">${rp(p.net24)}</td>
       <td>${p.buyDays}/${p.buyDays + p.sellDays}</td>

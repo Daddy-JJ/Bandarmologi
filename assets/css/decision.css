@@ -1002,10 +1002,10 @@
 }
 .ai-output {
   border-top: 1px solid var(--color-border);
-  padding: 10px 0 0;
-  line-height: 1.6;
-  max-width: 64ch;
-  white-space: pre-wrap;
+  padding: 12px 0 0;
+  line-height: 1.62;
+  max-width: 72ch;
+  white-space: normal;
 }
 
 @media (max-width: 640px) {

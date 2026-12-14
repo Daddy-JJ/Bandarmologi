@@ -1,4 +1,4 @@
-import { callMcpTool, esc, fmtIDR, fmtPct, fmtPrice, num } from './lib.js';
+import { brokerLegendHtml, brokerTagHtml, callMcpTool, esc, fmtIDR, fmtPct, fmtPrice, getBrokerMeta, num, renderAiMarkdown } from './lib.js';
 
 const SENSING_META = {
   STRONG_EARLY_ACC: { label: 'Akumulasi Kuat', tone: 'good' },
@@ -362,7 +362,7 @@ function initRadarPage() {
           <div class="num-mut">${esc(perTxt)}</div>
         </td>
         <td>
-          ${topB ? `<strong>${esc(topB.brokerCode)}</strong> <span class="num-up">${fmtIDR(topB.netValue)}</span>` : '<span class="num-mut">—</span>'}
+          ${topB ? `${brokerTagHtml(topB.brokerCode, { name: topB.brokerName, origin: topB.brokerOrigin })} <span class="num-up">${fmtIDR(topB.netValue)}</span>` : '<span class="num-mut">—</span>'}
         </td>
         <td>
           <a class="radar-audit-btn" href="decision.html?ticker=${encodeURIComponent(c.ticker)}">Audit →</a>
@@ -400,10 +400,11 @@ function initRadarPage() {
 
     const dom = data.dominantBrokers || [];
     domBody.innerHTML = dom.length
-      ? `<div class="radar-list">${dom.slice(0, 8).map((b) => {
+      ? `<div style="margin-bottom:8px">${brokerLegendHtml()}</div><div class="radar-list">${dom.slice(0, 8).map((b) => {
+          const bm = getBrokerMeta(b.brokerCode, null, b.brokerType);
           const buys = (b.netBuyTickers || []).slice(0, 3).map((x) => `${x.ticker} (${fmtIDR(x.netValue)})`).join(', ');
           return `<div class="radar-list-item">
-            <div><strong>${esc(b.brokerCode)}</strong> <span class="num-mut">(${b.brokerType === 'BROKER_TYPE_FOREIGN' ? 'Asing' : 'Lokal'})</span><div class="num-mut">${buys || 'Dominan sisi jual'}</div></div>
+            <div>${brokerTagHtml(bm.code, { origin: b.brokerType })} <span class="num-mut">${esc(bm.name)} (${esc(bm.categoryLabel)})</span><div class="num-mut">${buys || 'Dominan sisi jual'}</div></div>
             <strong class="${signCls(b.netValueTotal)}">${fmtIDR(b.netValueTotal)}</strong>
           </div>`;
         }).join('')}</div>`
@@ -492,6 +493,10 @@ function initRadarPage() {
     scanSpecificBroker(brokerInput.value);
   });
   for (const ch of document.querySelectorAll('#broker-quick-chips .chip-btn')) {
+    const bm = getBrokerMeta(ch.dataset.broker);
+    ch.classList.add(bm.colorClass);
+    ch.title = bm.tooltip;
+    ch.innerHTML = `<i class="brk-dot" aria-hidden="true"></i>${esc(bm.code)}`;
     ch.addEventListener('click', () => {
       brokerInput.value = ch.dataset.broker;
       scanSpecificBroker(ch.dataset.broker);
@@ -504,12 +509,12 @@ function initRadarPage() {
     const question = aiQ.value.trim();
     const cacheKey = `${radarData.dataAsOf}:${question}`;
     if (radarAiCache.has(cacheKey)) {
-      aiOut.textContent = radarAiCache.get(cacheKey);
+      renderAiMarkdown(aiOut, radarAiCache.get(cacheKey));
       return;
     }
     aiBtn.disabled = true;
     aiBtn.textContent = 'Menyusun Key Takeaways…';
-    aiOut.textContent = 'Memanggil Analisa AI Radar (dengan auto-fallback model Free Tier)…';
+    renderAiMarkdown(aiOut, 'Memanggil Analisa AI Radar (dengan auto-fallback model Free Tier)…');
     try {
       const compactRadar = {
         dataAsOf: radarData.dataAsOf,
@@ -540,9 +545,9 @@ function initRadarPage() {
       if (!resp.ok) throw new Error(json.error || `HTTP ${resp.status}`);
       const full = `[Model: ${json.model}${json.fallbackUsed ? ' (fallback)' : ''} · EOD ${radarData.dataAsOf}]\n\n${json.analysis}`;
       radarAiCache.set(cacheKey, full);
-      aiOut.textContent = full;
+      renderAiMarkdown(aiOut, full);
     } catch (err) {
-      aiOut.textContent = `Analisa AI Radar belum tersedia: ${err.message}`;
+      renderAiMarkdown(aiOut, `Analisa AI Radar belum tersedia: ${err.message}`);
     } finally {
       aiBtn.disabled = false;
       aiBtn.textContent = 'Buat Resume & Key Takeaways AI';

@@ -41,6 +41,14 @@
   --warn: #f59e0b;
   --warn-ink: #fcd34d;
 
+  /* kategori broker BEI: Lokal (Ungu), BUMN (Hijau), Asing (Merah) */
+  --brk-local: #a855f7;
+  --brk-local-ink: #d8b4fe;
+  --brk-bumn: #22c55e;
+  --brk-bumn-ink: #86efac;
+  --brk-foreign: #ef4444;
+  --brk-foreign-ink: #fca5a5;
+
   --radius-sm: 4px;
   --radius: 8px;
   --radius-lg: 12px;
@@ -74,5 +82,11 @@
   --flow-flat: #94a3b8;
   --warn: #a16207;
   --warn-ink: #713f12;
+  --brk-local: #7e22ce;
+  --brk-local-ink: #581c87;
+  --brk-bumn: #15803d;
+  --brk-bumn-ink: #14532d;
+  --brk-foreign: #b91c1c;
+  --brk-foreign-ink: #7f1d1d;
   --color-ring: #0f172a;
 }

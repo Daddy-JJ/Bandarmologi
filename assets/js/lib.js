@@ -469,3 +469,271 @@ export function renderBreadthChart(dates = [], breadth = []) {
     <figcaption class="mkt-chart-readout" data-readout="breadth">${esc(readouts[lastValidIdx])}</figcaption>
   </figure>`;
 }
+
+/* ---------------- IDX Broker Registry (Lokal=Ungu, BUMN=Hijau, Asing=Merah) ---------------- */
+export const IDX_BROKER_DIR = Object.freeze({
+  AG: { name: "PT Kiwoom Sekuritas Indonesia", category: "foreign" },
+  AH: { name: "PT Shinhan Sekuritas Indonesia", category: "foreign" },
+  AI: { name: "PT UOB Kay Hian Sekuritas", category: "foreign" },
+  AK: { name: "PT UBS Sekuritas Indonesia", category: "foreign" },
+  AO: { name: "PT Erdikha Elit Sekuritas", category: "local" },
+  AT: { name: "PT Phintraco Sekuritas", category: "local" },
+  AZ: { name: "PT Sucor Sekuritas", category: "local" },
+  BB: { name: "PT Verdhana Sekuritas Indonesia", category: "local" },
+  BK: { name: "PT J.P. Morgan Sekuritas Indonesia", category: "foreign" },
+  BQ: { name: "PT Korea Investment and Sekuritas Indonesia", category: "foreign" },
+  BR: { name: "PT Trust Sekuritas", category: "local" },
+  CC: { name: "PT Mandiri Sekuritas", category: "bumn" },
+  CD: { name: "PT Mega Capital Sekuritas", category: "local" },
+  CP: { name: "PT KB Valbury Sekuritas", category: "foreign" },
+  DH: { name: "PT Sinarmas Sekuritas", category: "local" },
+  DP: { name: "PT DBS Vickers Sekuritas Indonesia", category: "foreign" },
+  DR: { name: "PT RHB Sekuritas Indonesia", category: "foreign" },
+  DX: { name: "PT Bahana Sekuritas", category: "bumn" },
+  EP: { name: "PT MNC Sekuritas", category: "local" },
+  FS: { name: "PT Yuanta Sekuritas Indonesia", category: "foreign" },
+  FZ: { name: "PT Waterfront Sekuritas Indonesia", category: "local" },
+  GI: { name: "PT Webull Sekuritas Indonesia", category: "foreign" },
+  GR: { name: "PT Panin Sekuritas Tbk", category: "local" },
+  GW: { name: "PT HSBC Sekuritas Indonesia", category: "foreign" },
+  HD: { name: "PT KGI Sekuritas Indonesia", category: "foreign" },
+  HP: { name: "PT Henan Putihrai Sekuritas", category: "local" },
+  IC: { name: "PT Integrity Capital Sekuritas", category: "local" },
+  IF: { name: "PT Samuel Sekuritas Indonesia", category: "local" },
+  IN: { name: "PT Investindo Nusantara Sekuritas", category: "local" },
+  IU: { name: "PT Indo Capital Sekuritas", category: "local" },
+  KI: { name: "PT Ciptadana Sekuritas Asia", category: "local" },
+  KK: { name: "PT Phillip Sekuritas Indonesia", category: "foreign" },
+  KZ: { name: "PT CLSA Sekuritas Indonesia", category: "foreign" },
+  LG: { name: "PT Trimegah Sekuritas Indonesia Tbk", category: "local" },
+  LS: { name: "PT Reliance Sekuritas Indonesia Tbk", category: "local" },
+  MG: { name: "PT Semesta Indovest Sekuritas", category: "local" },
+  MI: { name: "PT Victoria Sekuritas Indonesia", category: "local" },
+  NI: { name: "PT BNI Sekuritas", category: "bumn" },
+  OD: { name: "PT BRI Danareksa Sekuritas", category: "bumn" },
+  PD: { name: "PT Indo Premier Sekuritas", category: "local" },
+  PI: { name: "PT Magenta Kapital Sekuritas Indonesia", category: "local" },
+  PO: { name: "PT Pilarmas Investindo Sekuritas", category: "local" },
+  QA: { name: "PT Pool Advista Sekuritas", category: "local" },
+  RB: { name: "PT INA Sekuritas Indonesia", category: "foreign" },
+  RF: { name: "PT Buana Capital Sekuritas", category: "local" },
+  RS: { name: "PT Yulie Sekuritas Indonesia Tbk", category: "local" },
+  RX: { name: "PT Macquarie Sekuritas Indonesia", category: "foreign" },
+  SH: { name: "PT Artha Sekuritas Indonesia", category: "local" },
+  SQ: { name: "PT BCA Sekuritas", category: "local" },
+  SS: { name: "PT Supra Sekuritas Indonesia", category: "local" },
+  TP: { name: "PT OCBC Sekuritas Indonesia", category: "foreign" },
+  XA: { name: "PT NH Korindo Sekuritas Indonesia", category: "foreign" },
+  XC: { name: "PT Ajaib Sekuritas Asia", category: "local" },
+  XL: { name: "PT Stockbit Sekuritas Digital", category: "local" },
+  YB: { name: "PT Jasa Utama Capital Sekuritas", category: "local" },
+  YJ: { name: "PT Lotus Andalan Sekuritas", category: "local" },
+  YP: { name: "PT Mirae Asset Sekuritas Indonesia", category: "foreign" },
+  YU: { name: "PT CGS International Sekuritas Indonesia", category: "foreign" },
+  ZP: { name: "PT Maybank Sekuritas Indonesia", category: "foreign" },
+});
+
+const CATEGORY_META = {
+  local: { label: "Lokal", colorClass: "is-local", chipClass: "chip-lokal" },
+  bumn: { label: "BUMN", colorClass: "is-bumn", chipClass: "chip-bumn" },
+  foreign: { label: "Asing", colorClass: "is-foreign", chipClass: "chip-asing" },
+};
+
+/** Resolve IDX broker full name, 3-way category (local=Ungu, bumn=Hijau, foreign=Merah), CSS classes, and hover tooltip. */
+export function getBrokerMeta(code, fallbackName = null, fallbackOrigin = null) {
+  const cleanCode = String(code || "").trim().toUpperCase();
+  const reg = IDX_BROKER_DIR[cleanCode] || null;
+  const origRaw = String(fallbackOrigin || "").trim().toLowerCase();
+  let category = reg?.category || "local";
+  if (origRaw === "bumn" || origRaw === "government" || origRaw === "broker_type_government") {
+    category = "bumn";
+  } else if (!reg && (origRaw === "foreign" || origRaw === "asing" || origRaw === "broker_type_foreign")) {
+    category = "foreign";
+  }
+  const meta = CATEGORY_META[category] || CATEGORY_META.local;
+  const fullName = reg?.name || (fallbackName && String(fallbackName).trim()) || cleanCode || "—";
+  return {
+    code: cleanCode,
+    name: fullName,
+    category,
+    categoryLabel: meta.label,
+    colorClass: meta.colorClass,
+    chipClass: meta.chipClass,
+    tooltip: cleanCode ? `${cleanCode} · ${fullName} (${meta.label})` : fullName,
+  };
+}
+
+/** Render compact HTML pill for a broker code with 3-category color indicator and full-name hover tooltip. */
+export function brokerTagHtml(code, { name = null, origin = null, showName = false, extraHtml = "" } = {}) {
+  const m = getBrokerMeta(code, name, origin);
+  const label = showName && m.name !== m.code ? `${esc(m.code)} · ${esc(m.name)}` : esc(m.code);
+  return `<span class="brk-pill ${m.colorClass}" title="${esc(m.tooltip)}"><i class="brk-dot" aria-hidden="true"></i><span>${label}</span>${extraHtml}</span>`;
+}
+
+/** Compact legend explaining 3 IDX broker color categories. */
+export function brokerLegendHtml() {
+  return `<span class="brk-legend" aria-label="Legenda kategori broker">
+    <span class="brk-legend-item is-local"><i class="brk-dot" aria-hidden="true"></i>Lokal (Ungu)</span>
+    <span class="brk-legend-item is-bumn"><i class="brk-dot" aria-hidden="true"></i>BUMN (Hijau)</span>
+    <span class="brk-legend-item is-foreign"><i class="brk-dot" aria-hidden="true"></i>Asing (Merah)</span>
+  </span>`;
+}
+
+/* ---------------- Safe Markdown Parser & DOM Renderer for AI Output ---------------- */
+function stripDanglingMdStars(str) {
+  return String(str)
+    .replace(/\*{2,}/g, "")
+    .replace(/(^|[\s(])\*(?=\S)/g, "$1")
+    .replace(/(?<=\S)\*(?=$|[\s.,;:!?)]|$)/g, "");
+}
+
+export function parseInlineMarkdown(text = "") {
+  const src = String(text ?? "");
+  const out = [];
+  const tokenRe = /(`[^`]+`|\*\*\*((?:[^*]|\*(?!\*))+?)\*\*\*|\*\*((?:[^*]|\*(?!\*))+?)\*\*|\*([^\s*](?:[^*]*?[^\s*])?)\*)/g;
+  let last = 0;
+  let match;
+  while ((match = tokenRe.exec(src)) !== null) {
+    if (match.index > last) {
+      const cleanPlain = stripDanglingMdStars(src.slice(last, match.index));
+      if (cleanPlain) out.push({ kind: "text", text: cleanPlain });
+    }
+    if (match[1].startsWith("`")) {
+      out.push({ kind: "code", text: match[1].slice(1, -1) });
+    } else if (match[2] !== undefined) {
+      out.push({ kind: "strong_em", text: stripDanglingMdStars(match[2]) });
+    } else if (match[3] !== undefined) {
+      for (const inner of parseInlineMarkdown(match[3])) {
+        if (inner.kind === "em") out.push({ kind: "strong_em", text: inner.text });
+        else if (inner.kind === "code") out.push(inner);
+        else out.push({ kind: "strong", text: inner.text });
+      }
+    } else if (match[4] !== undefined) {
+      out.push({ kind: "em", text: stripDanglingMdStars(match[4]) });
+    }
+    last = tokenRe.lastIndex;
+  }
+  if (last < src.length) {
+    const cleanTail = stripDanglingMdStars(src.slice(last));
+    if (cleanTail) out.push({ kind: "text", text: cleanTail });
+  }
+  return out;
+}
+
+export function parseAiBlocks(rawText = "") {
+  const lines = String(rawText ?? "").replace(/\r\n?/g, "\n").split("\n");
+  const blocks = [];
+  let i = 0;
+
+  if (lines.length && /^\[Model:[^\]]+\]\s*$/.test(lines[0].trim())) {
+    blocks.push({ type: "meta", text: lines[0].trim().slice(1, -1) });
+    i = 1;
+  }
+
+  let listType = null;
+  let listItems = [];
+  const flushList = () => {
+    if (listItems.length) {
+      blocks.push({ type: listType === "ol" ? "olist" : "list", items: listItems });
+      listType = null;
+      listItems = [];
+    }
+  };
+
+  for (; i < lines.length; i += 1) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) {
+      flushList();
+      continue;
+    }
+    const hMatch = /^(#{1,4})\s+(.+)$/.exec(trimmed);
+    if (hMatch) {
+      flushList();
+      blocks.push({ type: "heading", level: hMatch[1].length, text: hMatch[2].trim() });
+      continue;
+    }
+    const ulMatch = /^[*\-•]\s+(.+)$/.exec(trimmed);
+    if (ulMatch) {
+      if (listType && listType !== "ul") flushList();
+      listType = "ul";
+      listItems.push(ulMatch[1]);
+      continue;
+    }
+    const olMatch = /^\d+\.\s+(.+)$/.exec(trimmed);
+    if (olMatch) {
+      if (listType && listType !== "ol") flushList();
+      listType = "ol";
+      listItems.push(olMatch[1]);
+      continue;
+    }
+    flushList();
+    blocks.push({ type: "paragraph", text: trimmed });
+  }
+  flushList();
+  return blocks;
+}
+
+/** Safely render AI markdown output using DOM nodes (zero innerHTML / XSS). */
+export function renderAiMarkdown(container, rawText, { muted = false } = {}) {
+  if (!container) return;
+  container.classList.toggle("desk-muted", Boolean(muted));
+  const doc = container.ownerDocument;
+  const appendInline = (parent, text) => {
+    for (const tok of parseInlineMarkdown(text)) {
+      if (tok.kind === "code") {
+        const el = doc.createElement("code");
+        el.className = "ai-code";
+        el.textContent = tok.text;
+        parent.append(el);
+      } else if (tok.kind === "strong_em") {
+        const st = doc.createElement("strong");
+        const em = doc.createElement("em");
+        em.textContent = tok.text;
+        st.append(em);
+        parent.append(st);
+      } else if (tok.kind === "strong") {
+        const st = doc.createElement("strong");
+        st.textContent = tok.text;
+        parent.append(st);
+      } else if (tok.kind === "em") {
+        const em = doc.createElement("em");
+        em.textContent = tok.text;
+        parent.append(em);
+      } else {
+        parent.append(doc.createTextNode(tok.text));
+      }
+    }
+  };
+
+  const blocks = parseAiBlocks(rawText);
+  const nodes = blocks.map((b) => {
+    if (b.type === "meta") {
+      const div = doc.createElement("div");
+      div.className = "ai-meta-bar";
+      div.textContent = b.text;
+      return div;
+    }
+    if (b.type === "heading") {
+      const tag = doc.createElement(b.level <= 2 ? "h3" : "h4");
+      tag.className = "ai-h";
+      appendInline(tag, b.text);
+      return tag;
+    }
+    if (b.type === "list" || b.type === "olist") {
+      const list = doc.createElement(b.type === "olist" ? "ol" : "ul");
+      list.className = "ai-list";
+      for (const item of b.items) {
+        const li = doc.createElement("li");
+        appendInline(li, item);
+        list.append(li);
+      }
+      return list;
+    }
+    const p = doc.createElement("p");
+    p.className = "ai-p";
+    appendInline(p, b.text);
+    return p;
+  });
+
+  container.replaceChildren(...nodes);
+}

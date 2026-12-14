@@ -1,4 +1,4 @@
-import { esc, fmtIDR, fmtPct, fmtPrice, num } from './lib.js';
+import { brokerLegendHtml, brokerTagHtml, esc, fmtIDR, fmtPct, fmtPrice, getBrokerMeta, num, renderAiMarkdown } from './lib.js';
 
 const intelAiCache = new Map();
 
@@ -412,7 +412,7 @@ export function initIntelBandarPage() {
         ${ctx.underwater ? badge('HARGA DI BAWAH COST', 'bad') : ctx.extendedAboveCost ? badge('HARGA >12% DI ATAS COST', 'wait') : ''}
       </div>
       ${refBroker ? `<dl class="intel-kv">
-        <dt>Broker Referensi</dt><dd><b>${esc(refBroker.brokerCode)}</b>${refBroker.brokerName ? ` · ${esc(refBroker.brokerName)}` : ''}</dd>
+        <dt>Broker Referensi</dt><dd>${brokerTagHtml(refBroker.brokerCode, { name: refBroker.brokerName, origin: refBroker.brokerOrigin, showName: true })}</dd>
         <dt>Cakupan · Konsistensi</dt><dd>${refBroker.observedSessions ?? 0}/${refBroker.expectedSessions ?? 21} sesi · ${refBroker.consistency != null ? `${num(refBroker.consistency * 100, 0)}%` : '—'}</dd>
         <dt>Net Value · Net Lot</dt><dd class="${signCls(refBroker.netValue)}">${fmtIDR(refBroker.netValue)} · ${refBroker.netLot != null ? `${num(refBroker.netLot, 0)} lot` : '—'}</dd>
         <dt>Porsi Lot · Porsi Nilai</dt><dd>${esc(lotSharePct)} · ${esc(valSharePct)}</dd>
@@ -493,9 +493,9 @@ export function initIntelBandarPage() {
     }
     const cacheKey = `${item.ticker}|${item.dataAsOf}|`;
     if (intelAiCache.has(cacheKey)) {
-      aiOut.textContent = intelAiCache.get(cacheKey);
+      renderAiMarkdown(aiOut, intelAiCache.get(cacheKey));
     } else {
-      aiOut.textContent = `Klik "Analisa Intel Bandar (Gemini)" untuk menyusun bacaan desk ${item.ticker} berbasis data deterministik di atas.`;
+      renderAiMarkdown(aiOut, `Klik "Analisa Intel Bandar (Gemini)" untuk menyusun bacaan desk ${item.ticker} berbasis data deterministik di atas.`, { muted: true });
     }
 
     // Highlight active table row
@@ -540,7 +540,7 @@ export function initIntelBandarPage() {
         ? `${num(ctx.leaderLotShare * 100, 1)}% vol`
         : ctx.candidateLotShare != null ? `${num(ctx.candidateLotShare * 100, 1)}% vol` : '';
       const brokerCell = refBroker
-        ? `<div><b>${esc(refBroker.brokerCode)}</b> ${badge(leader ? 'Inti' : 'Kandidat', stMeta.tone)}</div><div class="intel-cell-sub">${esc(lotPct)}${refBroker.consistency != null ? ` · ${num(refBroker.consistency * 100, 0)}% beli` : ''}</div>`
+        ? `<div>${brokerTagHtml(refBroker.brokerCode, { name: refBroker.brokerName, origin: refBroker.brokerOrigin })} ${badge(leader ? 'Inti' : 'Kandidat', stMeta.tone)}</div><div class="intel-cell-sub">${esc(lotPct)}${refBroker.consistency != null ? ` · ${num(refBroker.consistency * 100, 0)}% beli` : ''}</div>`
         : `<div>${badge(stMeta.label, stMeta.tone)}</div><div class="intel-cell-sub">${item.observedFlowSessions ?? 0}/21 sesi</div>`;
 
       const gapStr = ctx.costGapPct != null ? fmtPct(ctx.costGapPct, 1) : '';
@@ -624,12 +624,12 @@ export function initIntelBandarPage() {
     const question = (aiInput?.value || '').trim();
     const cacheKey = `${item.ticker}|${item.dataAsOf}|${question}`;
     if (intelAiCache.has(cacheKey)) {
-      aiOut.textContent = intelAiCache.get(cacheKey);
+      renderAiMarkdown(aiOut, intelAiCache.get(cacheKey));
       return;
     }
     aiBtn.disabled = true;
     aiBtn.textContent = 'Menyusun Analisa AI…';
-    aiOut.textContent = `Menghubungi /api/analyze (mode intel-bandar) untuk ${item.ticker}…`;
+    renderAiMarkdown(aiOut, `Menghubungi /api/analyze (mode intel-bandar) untuk ${item.ticker}…`);
     try {
       const resp = await fetch('/api/analyze', {
         method: 'POST',
@@ -646,9 +646,9 @@ export function initIntelBandarPage() {
       if (!resp.ok) throw new Error(json.error || `HTTP ${resp.status}`);
       const text = `[Model: ${json.model}${json.fallbackUsed ? ' (fallback)' : ''} · ${item.ticker} · As Of ${item.dataAsOf}]\n\n${json.analysis}`;
       intelAiCache.set(cacheKey, text);
-      aiOut.textContent = text;
+      renderAiMarkdown(aiOut, text);
     } catch (err) {
-      aiOut.textContent = `Analisa AI Intel Bandar belum tersedia: ${err.message}`;
+      renderAiMarkdown(aiOut, `Analisa AI Intel Bandar belum tersedia: ${err.message}`);
     } finally {
       aiBtn.disabled = false;
       aiBtn.textContent = 'Analisa Intel Bandar (Gemini)';
@@ -668,7 +668,9 @@ export function initIntelBandarPage() {
       if (sideAsof) sideAsof.textContent = `EOD ${payload.dataAsOf || '—'} · Rules ${payload.rulesVersion || ''}`;
       if (countIntel) countIntel.textContent = String(payload.summary?.validLeaderCount ?? payload.items?.length ?? '—');
       if (guardrailEl && payload.guardrail) {
-        guardrailEl.innerHTML = `<b>Guardrail Intel Bandar:</b> ${esc(payload.guardrail)}`;
+        guardrailEl.innerHTML = `<b>Guardrail Intel Bandar:</b> ${esc(payload.guardrail)} <span style="margin-left:8px">${brokerLegendHtml()}</span>`;
+      } else if (guardrailEl) {
+        guardrailEl.insertAdjacentHTML('beforeend', ` <span style="margin-left:8px">${brokerLegendHtml()}</span>`);
       }
       if (decResp && decResp.ok) {
         const decData = await decResp.json().catch(() => null);

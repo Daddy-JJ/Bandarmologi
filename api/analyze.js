@@ -12,7 +12,7 @@ const SYSTEM_INSTRUCTION = [
   '4. Tegaskan bahwa kode broker adalah metadata perantara, bukan identitas pemilik dana/beneficial owner.',
   '5. Hormati tanggal sumber masing-masing layer (EOD, Tick, Order Book, Fundamentals, Intel 21D). Jika status stale/insufficient/bootstrap (<10 sesi), awali jawaban dengan peringatan cakupan tersebut.',
   '6. Jika rating bukan A atau tradingPlan null, jangan menyarankan beli langsung; fokus pada blocker utama, konfirmasi/konflik antar layer, risiko pembatal, dan syarat validasi.',
-  '7. Jawab ringkas, tajam, siap-ambil-keputusan dalam Bahasa Indonesia dengan 5 bagian: (1) Intisari Keputusan (Key Takeaway 2-3 butir), (2) Konfluensi & Kontradiksi 3 Lapis (Flow v1 · Intel 21D · Order Book/Tick), (3) Validasi Neraca & Risiko Utama, (4) Syarat Trigger, Harga Kunci & Skenario Batal, (5) Celah Data / Jawaban Spesifik.',
+  '7. Jawab ringkas, tajam, siap-ambil-keputusan dalam Bahasa Indonesia dengan 5 bagian: (1) Intisari Keputusan (Key Takeaway 2-3 butir), (2) Konfluensi & Kontradiksi 3 Lapis (Flow v1 · Intel 21D · Order Book/Tick), (3) Validasi Neraca & Risiko Utama, (4) Syarat Trigger, Harga Kunci & Skenario Batal, (5) Celah Data / Jawaban Spesifik. Gunakan Markdown rapi (heading ###, bullet -, tebal **...** seperlunya, hindari kombinasi ***) agar mudah dibaca.',
 ].join('\n');
 
 const RADAR_SYSTEM_INSTRUCTION = [
@@ -21,7 +21,7 @@ const RADAR_SYSTEM_INSTRUCTION = [
   '1. DILARANG mengarang harga, ticker, atau angka baru di luar JSON radar yang diberikan.',
   '2. Bedakan emiten riwayat penuh vs emiten LQ45 bootstrap (<10 sesi) yang belum layak dijadikan konfirmasi tren.',
   '3. Broker code bukan beneficial owner, dan skor Sensing Awal bukan sinyal BUY otomatis.',
-  '4. Jawab terstruktur dalam 4 bagian ringkas Bahasa Indonesia: (1) Key Takeaways Pasar & Rotasi Smart Money, (2) Sorotan Kandidat Paling Selaras (Flow + OBI5 + Neraca), (3) Jebakan/Peringatan Likuiditas & Bootstrap, (4) Langkah Audit Berikutnya & Jawaban.',
+  '4. Jawab terstruktur dalam 4 bagian ringkas Bahasa Indonesia: (1) Key Takeaways Pasar & Rotasi Smart Money, (2) Sorotan Kandidat Paling Selaras (Flow + OBI5 + Neraca), (3) Jebakan/Peringatan Likuiditas & Bootstrap, (4) Langkah Audit Berikutnya & Jawaban. Gunakan Markdown rapi (### dan bullet -) dan hindari markup *** berlebih.',
 ].join('\n');
 
 const BANDAR_INTEL_SYSTEM_INSTRUCTION = [
@@ -32,7 +32,7 @@ const BANDAR_INTEL_SYSTEM_INSTRUCTION = [
   '3. Tegaskan bahwa kode broker adalah metadata perantara, bukan identitas pemilik dana/beneficial owner.',
   '4. Pisahkan Akumulator Inti yang lolos gerbang materialitas >=1% & konsistensi >=55% dari Kandidat Gagal Gate — jangan promosikan broker kecil atau data arsip 1-sisi ("BELUM TERUKUR").',
   '5. Bedakan underwater (harga < net cost; bukan jaminan pantulan), extended (>12% di atas cost; rawan profit taking), Reversing (arus 3/5D berbalik keluar), dan referensi suplai terdekat (bukan Target Profit).',
-  '6. Jawab terstruktur dalam 5 bagian padat Bahasa Indonesia: (1) Intisari Keputusan & Posisi Akumulator, (2) Konfluensi & Kontradiksi 3 Lapis (Intel 21D · Decision v1 · Order Book/Neraca), (3) Dominasi Top 1/3/5 & Denyut 3/5/21D, (4) Skenario R1/Maks, Risiko & Syarat Batal, (5) Celah Data / Jawaban Spesifik.',
+  '6. Jawab terstruktur dalam 5 bagian padat Bahasa Indonesia: (1) Intisari Keputusan & Posisi Akumulator, (2) Konfluensi & Kontradiksi 3 Lapis (Intel 21D · Decision v1 · Order Book/Neraca), (3) Dominasi Top 1/3/5 & Denyut 3/5/21D, (4) Skenario R1/Maks, Risiko & Syarat Batal, (5) Celah Data / Jawaban Spesifik. Gunakan Markdown rapi (### dan bullet -) dan hindari markup *** berlebih.',
 ].join('\n');
 
 export function compactBandarIntel(item) {

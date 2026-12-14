@@ -134,4 +134,6 @@ test('intel-bandar page provides empty-state recovery, plain-language glossary, 
 
   const js = fs.readFileSync(path.resolve('assets/js/intel-bandar.js'), 'utf8');
   assert.match(js, /intel-reset-filters/);
+  assert.match(js, /brokerTagHtml|getBrokerMeta/);
+  assert.match(js, /renderAiMarkdown/);
 });

@@ -98,4 +98,6 @@ test('radar page includes empty-state filter recovery, plain-language glossary, 
 
   const js = fs.readFileSync(path.resolve('assets/js/radar.js'), 'utf8');
   assert.match(js, /radar-reset-filters/);
+  assert.match(js, /brokerTagHtml|getBrokerMeta/);
+  assert.match(js, /renderAiMarkdown/);
 });

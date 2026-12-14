@@ -152,4 +152,7 @@ test('buildDecisionConfluenceSummary links Decision v1 with Intel Bandar 21D & L
 
   const js = fs.readFileSync(path.resolve('assets/js/decision.js'), 'utf8');
   assert.match(js, /preset-chip-btn/);
+  assert.match(js, /getBrokerMeta/);
+  assert.match(js, /renderAiMarkdown/);
+  assert.match(js, /brokerLegendNode|brokerLegendHtml/);
 });

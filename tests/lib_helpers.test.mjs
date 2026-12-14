@@ -26,4 +26,78 @@ test('decision.js never fabricates today date with new Date() as dataAsOf fallba
 test('app.js avoids hardcoded 24-session copy when rendering dynamic period length', () => {
   const src = fs.readFileSync(path.resolve('assets/js/app.js'), 'utf8');
   assert.doesNotMatch(src, /Net 24 sesi|Net asing 24 sesi|Net lokal 24 sesi|Net 24h|24\/24/);
+  assert.match(src, /getBrokerMeta/);
+});
+
+test('getBrokerMeta categorizes Lokal (ungu), BUMN (hijau), and Asing (merah) with full IDX names for every broker in snapshot', () => {
+  assert.equal(typeof lib.getBrokerMeta, 'function');
+  assert.equal(typeof lib.brokerTagHtml, 'function');
+
+  const cc = lib.getBrokerMeta('CC', 'Mandiri Sek.', 'unknown');
+  assert.equal(cc.category, 'bumn');
+  assert.equal(cc.categoryLabel, 'BUMN');
+  assert.equal(cc.colorClass, 'is-bumn');
+  assert.match(cc.name, /Mandiri Sekuritas/i);
+  assert.match(cc.tooltip, /CC · PT Mandiri Sekuritas \(BUMN\)/);
+
+  const pd = lib.getBrokerMeta('PD', null, 'domestic');
+  assert.equal(pd.category, 'local');
+  assert.equal(pd.colorClass, 'is-local');
+  assert.match(pd.name, /Indo Premier/i);
+
+  const bk = lib.getBrokerMeta('BK', null, 'foreign');
+  assert.equal(bk.category, 'foreign');
+  assert.equal(bk.colorClass, 'is-foreign');
+  assert.match(bk.name, /J\.P\. Morgan/i);
+
+  const dec = JSON.parse(fs.readFileSync(path.resolve('data/decisions.json'), 'utf8'));
+  const codes = new Set();
+  for (const d of dec.decisions) {
+    for (const c of d.campaigns || []) codes.add(c.brokerCode);
+  }
+  assert.ok(codes.size > 20);
+  for (const code of codes) {
+    const meta = lib.getBrokerMeta(code);
+    assert.ok(meta.name && meta.name !== code, `Expected full IDX name for broker ${code}, got ${meta.name}`);
+    assert.ok(['local', 'bumn', 'foreign'].includes(meta.category));
+  }
+});
+
+test('parseAiBlocks and parseInlineMarkdown convert raw ###, ***, **, *, and backticks into structured readable tokens safely', () => {
+  assert.equal(typeof lib.parseAiBlocks, 'function');
+  assert.equal(typeof lib.parseInlineMarkdown, 'function');
+  assert.equal(typeof lib.renderAiMarkdown, 'function');
+
+  const sample = [
+    '[Model: gemini-3.5-flash-lite · Snapshot: 2026-12-11]',
+    '',
+    '*(Peringatan: jumlah sesi 97 mencukupi.)*',
+    '',
+    '### 1. Intisari Keputusan (Key Takeaway)',
+    '* **Status & Arah:** Rating **B** (`WATCHLIST_ACTIVE`), kondisi *underwater* dan ***prioritas*** utama.',
+    '- Poin kedua <script>alert(1)</script>',
+  ].join('\n');
+
+  const blocks = lib.parseAiBlocks(sample);
+  assert.equal(blocks[0].type, 'meta');
+  assert.match(blocks[0].text, /gemini-3\.5-flash-lite/);
+  assert.ok(blocks.some((b) => b.type === 'heading' && /1\. Intisari Keputusan/.test(b.text)));
+  const listBlock = blocks.find((b) => b.type === 'list');
+  assert.ok(listBlock && listBlock.items.length === 2);
+
+  const inline = lib.parseInlineMarkdown(listBlock.items[0]);
+  assert.ok(inline.some((t) => t.kind === 'strong' && t.text === 'Status & Arah:'));
+  assert.ok(inline.some((t) => t.kind === 'code' && t.text === 'WATCHLIST_ACTIVE'));
+  assert.ok(inline.some((t) => t.kind === 'em' && t.text === 'underwater'));
+  assert.ok(inline.some((t) => t.kind === 'strong_em' && t.text === 'prioritas'));
+  assert.ok(!inline.map((t) => t.text).join('').includes('**'));
+
+  const htmlTagText = lib.parseInlineMarkdown(listBlock.items[1]).map((t) => t.text).join('');
+  assert.match(htmlTagText, /<script>alert\(1\)<\/script>/);
+
+  const messy = 'Kondisi: berada **2.51% di bawah estimasi *net cost* akumulator** dan **harga *2090* belum** selesai**';
+  const messyTokens = lib.parseInlineMarkdown(messy);
+  const renderedText = messyTokens.map((t) => t.text).join('');
+  assert.doesNotMatch(renderedText, /\*/);
+  assert.ok(messyTokens.some((t) => t.kind === 'strong_em' && t.text === 'net cost'));
 });
