@@ -656,7 +656,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 .screener-def-card {
   border: 1px solid var(--color-border);

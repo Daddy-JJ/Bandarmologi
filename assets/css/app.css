@@ -146,7 +146,7 @@ a { color: inherit; text-decoration: none; }
 .panel-body { padding: 12px 13px; }
 .panel-body.tight { padding: 0; }
 
-.sec { margin-bottom: 16px; }
+.sec { margin-bottom: 14px; }
 .sec-head {
   display: flex; align-items: baseline; gap: 10px; margin-bottom: 9px;
 }
@@ -411,7 +411,7 @@ table.cal .c-brk.is-foreign,
 .tag-warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn-ink); }
 
 /* ---------- KPI ---------- */
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(158px, 1fr)); gap: 1px; background: var(--color-border); border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(158px, 1fr)); gap: 1px; background: var(--color-border); border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; margin-bottom: 14px; }
 /* Strip 5 KPI: paksa 5 kolom pada desktop supaya tidak ada sel kosong yang terbaca sebagai komponen gagal */
 .kpis.k5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .kpi-value.plain { color: var(--color-foreground); }
@@ -645,7 +645,7 @@ table.cal tr.c-band .c-note b { color: var(--color-foreground); font-weight: 500
 .footer-note code { font-family: var(--font-heading); font-size: 11.5px; color: var(--color-foreground); }
 
 /* ---------- glossary ---------- */
-.glossary { margin-top: 18px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-card); }
+.glossary { margin-top: 14px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-card); }
 .glossary summary {
   cursor: pointer; padding: 9px 12px;
   font-family: var(--font-heading); font-size: 12px; letter-spacing: .02em;
