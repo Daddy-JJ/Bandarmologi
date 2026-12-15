@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ai_brief_engine import build_radar_ai_brief
 from radar_contract import validate_layer2, validate_radar
 from radar_engine import evaluate_radar_universe
 
@@ -44,6 +45,8 @@ def main() -> None:
         decisions_payload=decisions_payload,
         generated_at=now,
     )
+    existing_intel = _read_json(ROOT / 'data' / 'bandar_intel.json', {'items': []})
+    radar_payload['aiBrief'] = build_radar_ai_brief(radar_payload, intel_items=existing_intel.get('items'))
     validate_radar(radar_payload)
     validate_layer2(layer2_payload)
     _write_json(args.radar_output, radar_payload)

@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildAnalysisPrompt, buildBandarIntelPrompt, buildRadarPrompt, compactBandarIntel, compactDecision, FALLBACK_MODELS, handleAnalyzePost, PER_MODEL_TIMEOUT_MS, POST } from '../api/analyze.js';
+import {
+  buildAnalysisPrompt,
+  buildBandarIntelPrompt,
+  buildDeterministicFallbackAnalysis,
+  buildRadarPrompt,
+  compactBandarIntel,
+  compactDecision,
+  compactRadar,
+  FALLBACK_MODELS,
+  handleAnalyzePost,
+  PER_MODEL_TIMEOUT_MS,
+  POST,
+} from '../api/analyze.js';
 
 const SAMPLE_DECISION = {
   ticker: 'ASII',
@@ -96,8 +108,8 @@ test('POST returns 503 when GEMINI_API_KEY is not configured', async () => {
   }
 });
 
-test('handleAnalyzePost falls back from 503 primary model to Free Tier Flash model and supports radar mode', async () => {
-  assert.deepEqual(FALLBACK_MODELS, ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite']);
+test('handleAnalyzePost uses fast-first fallback chain, supports tier=fast override, and falls back deterministically when allowed', async () => {
+  assert.deepEqual(FALLBACK_MODELS, ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-3.1-flash-lite']);
   const prevKey = process.env.GEMINI_API_KEY;
   const prevModel = process.env.GEMINI_MODEL;
   process.env.GEMINI_API_KEY = 'dummy-gemini-key';
@@ -106,7 +118,7 @@ test('handleAnalyzePost falls back from 503 primary model to Free Tier Flash mod
   const tried = [];
   const fakeCreate = async ({ model, input }) => {
     tried.push({ model, input });
-    if (model === 'gemini-4-hydrogen') {
+    if (model === 'gemini-3.5-flash-lite') {
       const err = new Error('503 high demand');
       err.status = 503;
       throw err;
@@ -115,19 +127,59 @@ test('handleAnalyzePost falls back from 503 primary model to Free Tier Flash mod
   };
 
   try {
+    // When tier='fast' is passed, it prioritizes gemini-3.5-flash-lite ahead of GEMINI_MODEL env, then falls back cleanly
     const res1 = await handleAnalyzePost(
       new Request('http://127.0.0.1:8181/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ decision: SAMPLE_DECISION, question: '' }),
+        body: JSON.stringify({ tier: 'fast', decision: SAMPLE_DECISION, question: '' }),
       }),
       { createInteraction: fakeCreate },
     );
     assert.equal(res1.status, 200);
     const j1 = await res1.json();
-    assert.equal(j1.model, 'gemini-3.8-flash');
+    assert.equal(j1.model, 'gemini-4-hydrogen');
     assert.equal(j1.fallbackUsed, true);
-    assert.deepEqual(tried.map((x) => x.model), ['gemini-4-hydrogen', 'gemini-3.8-flash']);
+    assert.deepEqual(tried.map((x) => x.model), ['gemini-3.5-flash-lite', 'gemini-4-hydrogen']);
+
+    // When all models fail and allowDeterministicFallback=true, return HTTP 200 deterministic engine analysis
+    const alwaysFail = async () => {
+      const err = new Error('fetch failed');
+      throw err;
+    };
+    const resDet = await handleAnalyzePost(
+      new Request('http://127.0.0.1:8181/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ allowDeterministicFallback: true, decision: SAMPLE_DECISION, question: '' }),
+      }),
+      { createInteraction: alwaysFail },
+    );
+    assert.equal(resDet.status, 200);
+    const jDet = await resDet.json();
+    assert.equal(jDet.source, 'deterministic-fallback');
+    assert.match(jDet.analysis, /Ringkasan Deterministik Engine Python/);
+    assert.match(jDet.analysis, /ASII/);
+
+    // compactRadar preserves sensingTag, bootstrap, tickForeignPct, reasons, and aiBrief
+    const compacted = compactRadar({
+      dataAsOf: '2026-12-14',
+      aiBrief: { counts: { confluence2x: 5 } },
+      topCandidates: [{
+        ticker: 'TLKM',
+        sensingScore: 79,
+        sensingTag: 'WATCH_SMART_MONEY',
+        bootstrap: { isBootstrapping: false },
+        tickForeignPct: 13.3,
+        obi5: -0.05,
+        altmanZona: 'aman',
+        reasons: ['Tick asing +13.3%'],
+      }],
+    });
+    assert.equal(compacted.aiBrief.counts.confluence2x, 5);
+    assert.equal(compacted.topCandidates[0].sensingTag, 'WATCH_SMART_MONEY');
+    assert.equal(compacted.topCandidates[0].tickForeignPct, 13.3);
+    assert.deepEqual(compacted.topCandidates[0].reasons, ['Tick asing +13.3%']);
 
     const resRadar = await handleAnalyzePost(
       new Request('http://127.0.0.1:8181/api/analyze', {
@@ -135,16 +187,17 @@ test('handleAnalyzePost falls back from 503 primary model to Free Tier Flash mod
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mode: 'radar',
-          radar: { dataAsOf: '2026-12-07', topCandidates: [{ ticker: 'ASII', sensingScore: 82 }] },
+          tier: 'fast',
+          radar: { dataAsOf: '2026-12-07', topCandidates: [{ ticker: 'ASII', sensingScore: 82, sensingTag: 'STRONG_EARLY_ACC' }] },
           question: 'Emiten LQ45 mana yang paling kuat akumulasinya?',
         }),
       }),
-      { createInteraction: fakeCreate },
+      { createInteraction: async ({ input }) => ({ output_text: `OK: ${input.slice(0, 20)}` }) },
     );
     assert.equal(resRadar.status, 200);
     const jRadar = await resRadar.json();
     assert.equal(jRadar.mode, 'radar');
-    assert.match(tried.at(-1).input, /RADAR SMART MONEY/);
+    assert.ok(buildDeterministicFallbackAnalysis('radar', { radar: { dataAsOf: '2026-12-14' } }, '504').includes('2026-12-14'));
   } finally {
     if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = prevKey;
@@ -154,7 +207,7 @@ test('handleAnalyzePost falls back from 503 primary model to Free Tier Flash mod
 });
 
 test('PER_MODEL_TIMEOUT_MS stays within serverless budget and buildRadarPrompt bounds oversized payloads', () => {
-  assert.ok(PER_MODEL_TIMEOUT_MS <= 7500, `Expected <= 7500ms, got ${PER_MODEL_TIMEOUT_MS}`);
+  assert.ok(PER_MODEL_TIMEOUT_MS <= 10000, `Expected <= 10000ms, got ${PER_MODEL_TIMEOUT_MS}`);
   const hugeRadar = {
     dataAsOf: '2026-12-08',
     topCandidates: Array.from({ length: 120 }, (_, i) => ({

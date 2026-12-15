@@ -737,3 +737,60 @@ export function renderAiMarkdown(container, rawText, { muted = false } = {}) {
 
   container.replaceChildren(...nodes);
 }
+
+const AI_SESSION_PREFIX = "bd-ai-v1:";
+
+/** Request /api/analyze with fast-first model routing, sessionStorage caching (Gemini-only), and deterministic fallback. */
+export async function requestAiAnalysis({
+  endpointPayload,
+  cacheKey,
+  headerLabel = "",
+  skipCache = false,
+  timeoutMs = 45000,
+  storage = typeof sessionStorage !== "undefined" ? sessionStorage : null,
+} = {}) {
+  const fullKey = `${AI_SESSION_PREFIX}${cacheKey || "default"}`;
+  if (!skipCache && storage) {
+    try {
+      const hit = storage.getItem(fullKey);
+      if (hit) return { text: hit, source: "gemini", cached: true, fallbackUsed: false, model: "session-cache" };
+    } catch {
+      // Ignore storage read errors in restricted contexts.
+    }
+  }
+
+  const resp = await fetch("/api/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      tier: "fast",
+      allowDeterministicFallback: true,
+      ...endpointPayload,
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const json = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(json?.error || `HTTP ${resp.status}`);
+
+  const isDetFallback = json?.source === "deterministic-fallback";
+  const metaTag = isDetFallback
+    ? `[FALLBACK DETERMINISTIK · NON-LLM${json?.aiErrorReason ? ` · ${json.aiErrorReason}` : ""}${headerLabel ? ` · ${headerLabel}` : ""}]`
+    : `[Model: ${json?.model || "gemini-3.5-flash-lite"}${json?.fallbackUsed ? " (fallback)" : ""}${headerLabel ? ` · ${headerLabel}` : ""}]`;
+  const text = `${metaTag}\n\n${json?.analysis || "Tidak ada respons teks."}`;
+
+  if (!isDetFallback && storage) {
+    try {
+      storage.setItem(fullKey, text);
+    } catch {
+      // Ignore storage quota errors.
+    }
+  }
+
+  return {
+    text,
+    source: json?.source || "gemini",
+    model: json?.model || null,
+    fallbackUsed: Boolean(json?.fallbackUsed),
+    cached: false,
+  };
+}

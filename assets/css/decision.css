@@ -1135,28 +1135,31 @@
 
 /* ---------- Intent UX: 3-Layer Takeaway, Recovery, Glossary & AI Presets ---------- */
 .trader-takeaway {
-  border: 1px solid var(--color-border);
-  border-left: 4px solid var(--color-accent);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 40%, var(--color-border));
   border-radius: var(--radius-md);
-  background: var(--color-card);
+  background: color-mix(in srgb, var(--color-accent) 5%, var(--color-card));
   padding: 14px 16px;
   margin-bottom: 14px;
 }
 
 .trader-takeaway.tone-good {
-  border-left-color: var(--flow-buy-ink);
+  border-color: color-mix(in srgb, var(--flow-buy) 45%, var(--color-border));
+  background: color-mix(in srgb, var(--flow-buy) 6%, var(--color-card));
 }
 
 .trader-takeaway.tone-warn {
-  border-left-color: var(--warn-ink);
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--color-border));
+  background: color-mix(in srgb, var(--warn) 6%, var(--color-card));
 }
 
 .trader-takeaway.tone-bad {
-  border-left-color: var(--flow-sell-ink);
+  border-color: color-mix(in srgb, var(--flow-sell) 45%, var(--color-border));
+  background: color-mix(in srgb, var(--flow-sell) 6%, var(--color-card));
 }
 
 .trader-takeaway.tone-unavail {
-  border-left-color: var(--color-muted-foreground);
+  border-color: var(--color-border);
+  background: var(--color-card);
 }
 
 .takeaway-head {

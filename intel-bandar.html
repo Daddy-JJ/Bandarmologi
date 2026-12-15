@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Intel Bandar — Screener &amp; Analisa Posisi Broker — Bandarmology</title>
-<meta name="description" content="Intel Bandar BEI: screener akumulator inti 21 sesi, kekuatan broker Top 1/3/5, denyut arus 3/5/21 hari, serta skenario proyeksi R1/Maks terukur ATR14.">
+<title>Screener Terpadu — Smart Money, Intel Bandar &amp; Konfluensi — Bandarmology</title>
+<meta name="description" content="Satu halaman screener terpadu BEI: Screening Smart Money (Sensing OB/Tick), Screening Intel Bandar 21 Sesi, dan Konfluensi 2x lengkap dengan alasan kenapa layak dipantau.">
 <meta name="color-scheme" content="dark light">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="preload" as="fetch" href="data/bandar_intel.json" crossorigin>
+<link rel="preload" as="fetch" href="data/radar.json" crossorigin>
 <link rel="stylesheet" href="assets/css/tokens.css">
 <link rel="stylesheet" href="assets/css/app.css">
 <link rel="stylesheet" href="assets/css/decision.css">
@@ -46,12 +47,8 @@
       <div class="nav-label">Screener Terpadu</div>
       <a class="nav-item" href="intel-bandar.html" aria-current="page">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-        Screener Konfluensi
+        Screener Terpadu
         <span class="nav-count" id="count-intel">—</span>
-      </a>
-      <a class="nav-item" href="radar.html">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v4M12 12l6-4"/></svg>
-        Radar &amp; Scan Tick
       </a>
       <div class="nav-label">Stock Cockpit</div>
       <a class="nav-item" href="decision.html">
@@ -73,10 +70,11 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
       </button>
       <div>
-        <h1 class="page-title" id="page-title">Intel Bandar</h1>
-        <div class="page-sub" id="page-sub">Akumulator Inti 21 Sesi · Dominasi Top 1/3/5 · Denyut 3/5/21D &amp; Skenario Proyeksi</div>
+        <h1 class="page-title" id="page-title">Screener Terpadu</h1>
+        <div class="page-sub" id="page-sub">Konfluensi 2x · Screening Smart Money · Screening Intel Bandar 21 Sesi</div>
       </div>
       <div class="topbar-actions">
+        <button type="button" class="btn-ghost" id="btn-edit-watchlist">Atur Watchlist</button>
         <div class="stamp" id="stamp"><span class="dot"></span><span class="lbl">EOD</span> <b id="stamp-date">—</b></div>
         <button class="icon-btn" id="theme-btn" aria-label="Ganti tema terang/gelap" title="Tema">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
@@ -85,101 +83,107 @@
     </header>
 
     <main class="content decision-content" id="main-content" tabindex="-1">
-      <div id="intel-status" class="desk-state" role="status">Memuat snapshot Intel Bandar…</div>
-      <section class="kpis k5" id="intel-kpis" aria-label="Ringkasan Intel Bandar"></section>
+      <div id="intel-status" class="desk-state" role="status">Memuat snapshot Screener Terpadu (Smart Money + Intel Bandar 21D)…</div>
 
-      <div class="intel-guardrail" id="intel-guardrail">
-        <b>Catatan Metode:</b> Kode broker adalah aktivitas perantara, bukan identitas pemilik dana. Akumulator inti wajib berasal dari Top-3 pembeli net dengan porsi ≥1% volume 21 sesi, cakupan ≥80%, dan konsistensi ≥55%. Proyeksi <b>R1/Maks</b> hanya memetakan skenario absorpsi terukur ATR14 — keputusan beli &amp; Stop Loss tetap berada di <a href="decision.html">Decision &amp; Rencana</a>.
-      </div>
+      <section class="pillar-hub" id="intel-screener-defs" aria-label="Ringkasan dan Pemilih 3 Lensa Screening">
+        <article class="pillar-card" data-lens-card="smart_money" data-active="false">
+          <div class="pillar-top">
+            <h2 class="pillar-title">Screening Smart Money</h2>
+            <span class="badge info" id="pillar-badge-sm">—</span>
+          </div>
+          <div class="pillar-metric">
+            <strong class="pillar-num" id="pillar-count-sm">—</strong>
+            <span class="pillar-sub" id="pillar-sub-sm">Memuat kandidat…</span>
+          </div>
+          <div class="pillar-copy">
+            <p><b>Definisi:</b> Skor <i>Sensing 0–100</i> dari aliran asing harian, Order Book (OBI5/spread), Tick (OFI/asing %), &amp; neraca Altman Z lintas 67+ emiten.</p>
+            <p><b>Layak dipantau:</b> Menangkap minat beli awal &amp; ketebalan bid lebih cepat, termasuk emiten dinamis sebelum histori broker 21 hari lengkap.</p>
+          </div>
+          <div class="pillar-foot">
+            <div class="pillar-picks" id="pillar-picks-sm"></div>
+            <button type="button" class="chip-btn pillar-switch-btn" data-select-lens="smart_money">Fokus Smart Money</button>
+          </div>
+        </article>
 
-      <details class="glossary" id="intel-glossary">
-        <summary>Panduan Cepat Trader: Membaca Akumulator, Tilt Top 5, Denyut 3/5/21D &amp; R1/Maks (Anti-Jebakan)</summary>
-        <div class="glossary-grid">
-          <div class="glossary-item">
-            <b>Akumulator Inti Valid vs Kandidat Gagal Gate</b>
-            Hanya broker di Top-3 pembeli 21 sesi dengan porsi ≥1% total volume, hadir ≥80% hari bursa, dan konsistensi beli ≥55% yang dianggap akumulator material.
+        <article class="pillar-card" data-lens-card="intel_bandar" data-active="false">
+          <div class="pillar-top">
+            <h2 class="pillar-title">Screening Intel Bandar</h2>
+            <span class="badge good" id="pillar-badge-ib">—</span>
           </div>
-          <div class="glossary-item">
-            <b>Kenapa Kolom Tilt Terkadang "BELUM TERUKUR"?</b>
-            Data ringkasan harian hanya memuat sisi pembeli/penjual teratas (1-sisi). Sistem tidak mengarang angka nol palsu: label <i>Belum Terukur</i> menandakan cakupan dua arah belum cukup, bukan berarti sepi.
+          <div class="pillar-metric">
+            <strong class="pillar-num" id="pillar-count-ib">—</strong>
+            <span class="pillar-sub" id="pillar-sub-ib">Memuat akumulator 21D…</span>
           </div>
-          <div class="glossary-item">
-            <b>Underwater vs Extended Above Cost</b>
-            <i>Underwater</i> berarti harga pasar di bawah rata-rata modal bandar (bukan jaminan pantulan otomatis). <i>Extended &gt;12%</i> berarti harga sudah lari jauh di atas modal — rawan profit taking.
+          <div class="pillar-copy">
+            <p><b>Definisi:</b> Validasi akumulator inti 21 sesi: Top-3 net buyer ≥1% volume, cakupan ≥80%, konsistensi beli ≥55%, denyut 3/5/21D, &amp; modal Net Cost.</p>
+            <p><b>Layak dipantau:</b> Memisahkan akumulasi konsisten yang terukur dari transaksi 1 hari, serta memetakan posisi harga vs modal bandar &amp; R1.</p>
           </div>
-          <div class="glossary-item">
-            <b>Proyeksi R1/Maks vs Referensi Suplai</b>
-            R1/Maks dibatasi 2× ATR14 &amp; dibulatkan ke fraksi BEI; bila di bawah harga pasar maka otomatis dinonaktifkan (null). Untuk batas harga eksekusi, selalu gunakan Stop Loss &amp; R:R di Decision &amp; Rencana.
+          <div class="pillar-foot">
+            <div class="pillar-picks" id="pillar-picks-ib"></div>
+            <button type="button" class="chip-btn pillar-switch-btn" data-select-lens="intel_bandar">Fokus Intel Bandar</button>
           </div>
-        </div>
-      </details>
+        </article>
 
-      <section class="screener-defs" id="intel-screener-defs" aria-label="Definisi Radar Smart Money, Intel Bandar, dan Konfluensi 2x">
-        <div class="screener-def-card">
-          <b>Radar Smart Money</b>
-          Mendeteksi akumulasi dini lintas 67+ emiten LQ45 &amp; dinamis via skor Sensing 0–100 (aliran asing harian, Order Book OBI5, Tick OFI, &amp; Altman Z).
-        </div>
-        <div class="screener-def-card">
-          <b>Intel Bandar (21 Sesi)</b>
-          Memvalidasi akumulator inti selama 21 hari bursa (porsi ≥1% volume, cakupan ≥80%, konsistensi ≥55%, kemurnian net-to-gross, denyut 3/5/21D, &amp; posisi modal).
-        </div>
-        <div class="screener-def-card">
-          <b>Notasi Konfluensi 2x</b>
-          Menandai emiten yang lolos <b>kedua screener sekaligus</b> (Sensing positif di Radar + Akumulator Inti Valid 21D di Intel Bandar) sehingga peluang lebih teruji.
-        </div>
+        <article class="pillar-card" data-lens-card="confluence" data-active="true">
+          <div class="pillar-top">
+            <h2 class="pillar-title">Konfluensi 2x</h2>
+            <span class="badge wait" id="pillar-badge-cf">—</span>
+          </div>
+          <div class="pillar-metric">
+            <strong class="pillar-num" id="pillar-count-cf">—</strong>
+            <span class="pillar-sub" id="pillar-sub-cf">Memuat konfluensi…</span>
+          </div>
+          <div class="pillar-copy">
+            <p><b>Definisi:</b> Emiten yang lolos <b>keduanya sekaligus</b> — <i>Sensing</i> positif di Smart Money serta Akumulator Inti Valid 21D (Akselerasi/Fading) di Intel Bandar.</p>
+            <p><b>Layak dipantau:</b> Mengeliminasi noise bootstrap &amp; lonjakan sesaat; minat jangka pendek searah dengan pengumpulan inti 21 hari.</p>
+          </div>
+          <div class="pillar-foot">
+            <div class="pillar-picks" id="pillar-picks-cf"></div>
+            <button type="button" class="chip-btn pillar-switch-btn" data-select-lens="confluence" aria-pressed="true">Fokus Konfluensi</button>
+          </div>
+        </article>
       </section>
 
-      <section class="panel sec" aria-labelledby="intel-screener-title">
+      <div class="screener-context-bar" id="intel-guardrail">
+        <div class="context-bar-left" id="screener-universe-line">
+          <span>Memuat ringkasan universe…</span>
+        </div>
+        <div class="context-bar-right">
+          <span class="broker-legend-inline" id="guardrail-legend"></span>
+          <a class="radar-inline-btn" href="#intel-glossary" id="toggle-glossary-link">Panduan Istilah &amp; Anti-Jebakan ↓</a>
+        </div>
+      </div>
+
+      <section class="panel sec" id="screener-workspace" aria-labelledby="intel-screener-title">
         <div class="panel-head">
           <div>
-            <h2 id="intel-screener-title">Screener Terpadu — Konfluensi &amp; Posisi Broker <span class="badge info">ESTIMASI</span></h2>
-            <div class="sub" id="intel-meta-sub">Klik baris untuk membuka analisa mendalam &amp; peta skenario di bawah</div>
+            <h2 id="intel-screener-title">Hasil Screening <span class="badge info" id="workspace-lens-badge">Konfluensi 2x</span> <span class="badge info">ESTIMASI</span></h2>
+            <div class="sub" id="intel-meta-sub">Memuat metadata cutoff per sumber…</div>
           </div>
           <div class="radar-actions-row">
-            <div class="cal-seg" id="intel-view-mode" role="group" aria-label="Mode kolom tabel screener">
-              <button type="button" data-view="summary" aria-pressed="true">Ringkasan 3 Lapis</button>
-              <button type="button" data-view="radar" aria-pressed="false">Radar &amp; OB</button>
-              <button type="button" data-view="bandar" aria-pressed="false">Posisi 21D</button>
+            <div class="cal-seg" id="intel-view-mode" role="tablist" aria-label="Pilih Lensa Screening">
+              <button type="button" role="tab" data-view="confluence" aria-selected="true" aria-pressed="true">Konfluensi 2x</button>
+              <button type="button" role="tab" data-view="smart_money" aria-selected="false" aria-pressed="false">Smart Money</button>
+              <button type="button" role="tab" data-view="intel_bandar" aria-selected="false" aria-pressed="false">Intel Bandar 21D</button>
+              <button type="button" role="tab" data-view="all" aria-selected="false" aria-pressed="false">Semua</button>
             </div>
             <span class="intel-count-pill" id="intel-match-count">0 emiten</span>
           </div>
         </div>
         <div class="panel-body">
+          <div class="active-lens-explain" id="active-lens-explain">
+            Menampilkan emiten yang lolos <b>Konfluensi 2x</b> (Smart Money + Intel Bandar 21D). Klik baris saham untuk membuka laporan alasan &amp; skenario lengkap di bawah.
+          </div>
+
           <div class="intent-presets" id="intel-intent-presets" aria-label="Filter cepat berdasarkan niat trader">
-            <button type="button" class="intent-btn" data-intent="all" aria-pressed="true">Semua Terpantau</button>
-            <button type="button" class="intent-btn" data-intent="confluence2x" aria-pressed="false">Konfluensi 2x (Radar + Intel)</button>
+            <button type="button" class="intent-btn" data-intent="all" aria-pressed="true">Semua di Lensa</button>
             <button type="button" class="intent-btn" data-intent="acc_accel" aria-pressed="false">Akumulator Valid + Akselerasi</button>
             <button type="button" class="intent-btn" data-intent="near_cost" aria-pressed="false">Dekat Modal Bandar</button>
+            <button type="button" class="intent-btn" data-intent="healthy_balance" aria-pressed="false">Neraca Aman (Altman Z &gt; 2,99)</button>
             <button type="button" class="intent-btn" data-intent="divergence_warn" aria-pressed="false">Waspada Divergensi / Reversing</button>
           </div>
+
           <div class="intel-filters" id="intel-filters">
-            <label class="radar-field">
-              <span>Status Akumulator</span>
-              <select id="intel-filter-status">
-                <option value="all">Semua Terpantau</option>
-                <option value="ok">Akumulator Inti Valid (≥1% Vol)</option>
-                <option value="no_campaign">Kandidat Gagal Gate</option>
-                <option value="bootstrap">Bootstrap (&lt;21 Sesi)</option>
-              </select>
-            </label>
-            <label class="radar-field">
-              <span>Denyut Arus 3/5/21D</span>
-              <select id="intel-filter-phase">
-                <option value="all">Semua Fase</option>
-                <option value="ACCELERATING">Meningkat (Akselerasi)</option>
-                <option value="FADING">Melambat (Fading)</option>
-                <option value="REVERSING">Berbalik Arah (Reversing)</option>
-              </select>
-            </label>
-            <label class="radar-field">
-              <span>Posisi Harga &amp; Skenario</span>
-              <select id="intel-filter-pos">
-                <option value="all">Semua Posisi</option>
-                <option value="proj_valid">Proyeksi R1 Valid</option>
-                <option value="underwater">Harga di Bawah Cost (Underwater)</option>
-                <option value="extended">Sudah &gt;12% di Atas Cost</option>
-              </select>
-            </label>
             <label class="radar-field">
               <span>Universe</span>
               <select id="intel-filter-universe">
@@ -189,24 +193,55 @@
                 <option value="dynamic">Radar Dinamis</option>
               </select>
             </label>
+            <label class="radar-field">
+              <span>Sinyal Smart Money</span>
+              <select id="intel-filter-sensing">
+                <option value="all">Semua Sinyal</option>
+                <option value="STRONG_EARLY_ACC">Akumulasi Awal Kuat</option>
+                <option value="WATCH_SMART_MONEY">Pantau Smart Money</option>
+                <option value="NEUTRAL">Netral</option>
+                <option value="DISTRIBUTION_ALERT">Waspada Distribusi</option>
+                <option value="bootstrap_radar">Bootstrap Radar (&lt;10 sesi)</option>
+              </select>
+            </label>
+            <label class="radar-field">
+              <span>Status Intel Bandar (21D)</span>
+              <select id="intel-filter-status">
+                <option value="all">Semua Status</option>
+                <option value="ok">Akumulator Inti Valid (≥1% Vol)</option>
+                <option value="no_campaign">Kandidat Gagal Gate</option>
+                <option value="bootstrap">Bootstrap 21D (&lt;17/21 sesi)</option>
+              </select>
+            </label>
+            <label class="radar-field">
+              <span>Denyut &amp; Posisi Harga</span>
+              <select id="intel-filter-pos">
+                <option value="all">Semua Denyut &amp; Posisi</option>
+                <option value="ACCELERATING">Denyut: Meningkat (Akselerasi)</option>
+                <option value="FADING">Denyut: Melambat (Fading)</option>
+                <option value="REVERSING">Denyut: Berbalik Arah (Reversing)</option>
+                <option value="proj_valid">Skenario: Proyeksi R1 Valid</option>
+                <option value="underwater">Modal: Harga di Bawah Cost</option>
+                <option value="extended">Modal: Sudah &gt;12% di Atas Cost</option>
+              </select>
+            </label>
             <label class="radar-field radar-search">
               <span>Cari Emiten / Broker</span>
-              <input id="intel-filter-query" type="search" placeholder="Mis. ASII, UNTR, AK, NI…" autocomplete="off">
+              <input id="intel-filter-query" type="search" placeholder="Mis. TLKM, ASII, AK, ZP…" autocomplete="off">
             </label>
           </div>
 
           <div tabindex="0" role="region" aria-labelledby="intel-table-caption" class="tbl-wrap radar-table-wrap">
             <table id="intel-table" class="radar-table intel-table">
-              <caption id="intel-table-caption" class="visually-hidden">Screener Intel Bandar 21 Sesi, Net Cost, Denyut Arus 3/5/21D, Tilt Top 5, dan Proyeksi Skenario R1/Maks</caption>
+              <caption id="intel-table-caption" class="visually-hidden">Tabel Screening Terpadu Smart Money, Intel Bandar 21 Sesi, Konfluensi 2x, dan Alasan Layak Dipantau</caption>
               <thead>
-                <tr>
+                <tr id="intel-thead-row">
                   <th scope="col">Emiten</th>
                   <th scope="col" class="num">Harga</th>
-                  <th scope="col">Akumulator Inti / Kandidat</th>
-                  <th scope="col" class="num">Net Cost &amp; Gap</th>
-                  <th scope="col">Denyut 3/5/21D</th>
-                  <th scope="col">Tilt Top 5</th>
-                  <th scope="col" class="num">Skenario R1 – Maks</th>
+                  <th scope="col">Smart Money (Sensing)</th>
+                  <th scope="col">Intel Bandar (21D)</th>
+                  <th scope="col">Modal &amp; Skenario</th>
+                  <th scope="col">Kenapa Layak Dipantau</th>
                   <th scope="col">Aksi</th>
                 </tr>
               </thead>
@@ -219,40 +254,157 @@
       <section class="panel sec" id="intel-detail-panel" aria-labelledby="intel-detail-title">
         <div class="panel-head" id="intel-detail-head">
           <div>
-            <h2 id="intel-detail-title">Analisa Posisi Emiten Terpilih</h2>
-            <div class="sub" id="intel-detail-sub">Pilih salah satu emiten dari tabel di atas untuk inspeksi penuh</div>
+            <h2 id="intel-detail-title">Laporan Analisa Emiten Terpilih</h2>
+            <div class="sub" id="intel-detail-sub">Klik salah satu emiten di atas untuk melihat bukti 3 lapis, posisi modal, dan risikonya</div>
           </div>
           <div class="radar-actions-row" id="intel-detail-actions"></div>
         </div>
         <div class="panel-body" id="intel-detail-body"></div>
       </section>
 
-      <section class="panel sec" aria-labelledby="intel-ai-title">
+      <section class="panel sec" id="live-radar-tools" aria-labelledby="live-tools-title">
         <div class="panel-head">
           <div>
-            <h2 id="intel-ai-title">Analisa Desk AI — Intel Bandar <span class="badge unavail">OPINI</span></h2>
-            <div class="sub" id="intel-ai-sub">On-demand untuk emiten terpilih · Tidak mengubah rating Decision v1 maupun angka R1/Maks Python</div>
+            <h2 id="live-tools-title">Scan Live &amp; Denyut Pasar Harian <span class="badge info">FAKTA</span></h2>
+            <div class="sub" id="tick-pulse-sub">Pantau sapuan broker spesifik, Order Book sesi pagi live, dan agregasi flow universe terbaru</div>
+          </div>
+          <div class="radar-actions-row">
+            <button type="button" class="btn-ghost" id="btn-live-am-ob">Cek Order Book Slot AM Live</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="radar-live-box" id="live-am-result" hidden></div>
+
+          <div class="radar-live-broker">
+            <form class="radar-broker-form" id="broker-scan-form">
+              <label for="broker-code-input">Lacak Broker Spesifik (Tick Live):</label>
+              <input id="broker-code-input" type="text" maxlength="6" placeholder="AK / BK / KZ" value="AK">
+              <button type="submit" class="btn-primary-sm" id="broker-scan-btn">Scan Broker di 150 Likuid</button>
+              <div class="radar-quick-chips" id="broker-quick-chips">
+                <button type="button" class="chip-btn" data-broker="AK">AK</button>
+                <button type="button" class="chip-btn" data-broker="BK">BK</button>
+                <button type="button" class="chip-btn" data-broker="KZ">KZ</button>
+                <button type="button" class="chip-btn" data-broker="YU">YU</button>
+                <button type="button" class="chip-btn" data-broker="ZP">ZP</button>
+              </div>
+            </form>
+            <div class="radar-broker-out" id="broker-scan-out" aria-live="polite"></div>
+          </div>
+
+          <div class="radar-two-col">
+            <div class="live-subpanel">
+              <h3 class="live-subpanel-title">Broker Dominan Lintas Universe</h3>
+              <p class="live-subpanel-sub">Agregasi net buyer/seller hari EOD terbaru (kode broker ≠ beneficial owner)</p>
+              <div id="dominant-brokers-body"></div>
+            </div>
+            <div class="live-subpanel">
+              <h3 class="live-subpanel-title">Denyut Tick Asing 150 Emiten Likuid</h3>
+              <p class="live-subpanel-sub">Akumulasi &amp; distribusi terbesar berdasar nilai tick selesai</p>
+              <div id="tick-pulse-body"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel sec" id="intel-ai-panel" aria-labelledby="intel-ai-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="intel-ai-title">Analisa Desk AI — Screener &amp; Emiten <span class="badge unavail">OPINI</span></h2>
+            <div class="sub" id="intel-ai-sub">On-demand · Tidak mengubah rating Decision v1 maupun angka R1/Maks Python</div>
           </div>
         </div>
         <div class="panel-body">
           <div class="ai-box" id="intel-ai-box">
-            <div class="preset-chips" id="intel-ai-presets" aria-label="Pertanyaan cepat analisa Intel Bandar">
-              <button type="button" class="preset-chip-btn" data-ai-question="Apa key takeaway utama, blocker Decision v1, dan risiko terbesar emiten ini?">Blocker &amp; Risiko Utama</button>
-              <button type="button" class="preset-chip-btn" data-ai-question="Apakah akumulasi 21D sejalan dengan Order Book OBI5, denyut 3/5/21D, dan kesehatan neraca?">Konfluensi 3 Lapis</button>
-              <button type="button" class="preset-chip-btn" data-ai-question="Syarat harga atau konfirmasi apa yang harus saya tunggu sebelum entry, dan kapan skenario batal?">Syarat Entry &amp; Batal</button>
+            <div class="preset-chips" id="intel-ai-presets" aria-label="Pertanyaan cepat analisa Screener Terpadu">
+              <button type="button" class="preset-chip-btn" data-ai-mode="radar" data-ai-question="Rangkum top hasil Screening Smart Money, Intel Bandar, dan Konfluensi 2x hari ini beserta kenapa layak dipantau dan jebakan bootstrap-nya.">Resume 3 Screener Hari Ini</button>
+              <button type="button" class="preset-chip-btn" data-ai-mode="intel-bandar" data-ai-question="Apa key takeaway utama, blocker Decision v1, dan risiko terbesar emiten ini?">Blocker &amp; Risiko Emiten Ini</button>
+              <button type="button" class="preset-chip-btn" data-ai-mode="intel-bandar" data-ai-question="Apakah akumulasi 21D sejalan dengan Order Book OBI5, denyut 3/5/21D, dan kesehatan neraca?">Konfluensi 3 Lapis Emiten Ini</button>
+              <button type="button" class="preset-chip-btn" data-ai-mode="intel-bandar" data-ai-question="Syarat harga atau konfirmasi apa yang harus saya tunggu sebelum entry, dan kapan skenario batal?">Syarat Entry &amp; Batal</button>
             </div>
             <form class="ai-form" id="intel-ai-form">
-              <label class="visually-hidden" for="intel-ai-q">Pertanyaan ke Analisa Desk Intel Bandar</label>
-              <input id="intel-ai-q" type="text" maxlength="400" placeholder="Opsional: mis. Apakah akumulasi masih sehat atau mulai berbalik arah?" autocomplete="off">
-              <button type="submit" id="intel-ai-btn">Analisa Intel Bandar (Gemini)</button>
+              <label class="visually-hidden" for="intel-ai-q">Pertanyaan ke Analisa Desk Screener Terpadu</label>
+              <input id="intel-ai-q" type="text" maxlength="400" placeholder="Opsional: mis. Apakah akumulasi emiten terpilih masih sehat atau mulai berbalik arah?" autocomplete="off">
+              <button type="submit" id="intel-ai-btn">Analisa Desk (Gemini)</button>
             </form>
-            <div class="ai-output" id="intel-ai-out" aria-live="polite">Pilih emiten lalu klik "Analisa Intel Bandar (Gemini)" untuk menyusun ringkasan posisi broker, dominasi Top 1/3/5, denyut 3/5/21D, serta konfluensi risikonya.</div>
+            <div class="ai-output" id="intel-ai-out" aria-live="polite">Pilih emiten atau klik "Resume 3 Screener Hari Ini" untuk menyusun ringkasan grounded lintas Smart Money, Intel Bandar 21D, dan Decision v1.</div>
           </div>
         </div>
       </section>
+
+      <details class="glossary" id="intel-glossary">
+        <summary>Panduan Cepat Trader: Membedakan Smart Money, Intel Bandar 21D, Konfluensi 2x &amp; Anti-Jebakan</summary>
+        <div class="glossary-grid">
+          <div class="glossary-item">
+            <b>Smart Money (Radar) vs Intel Bandar (21D)</b>
+            Smart Money membaca sinyal dini lintas OB/Tick/Asing 1D (termasuk saham baru &lt;10 sesi), sedangkan Intel Bandar memvalidasi konsistensi broker Top-3 selama 21 sesi bursa.
+          </div>
+          <div class="glossary-item">
+            <b>Kenapa Konfluensi 2x Lebih Teruji?</b>
+            Konfluensi 2x hanya muncul bila minat jangka pendek (Radar positif) bertemu akumulasi inti 21 sesi yang valid dan masih menguat/bertahan.
+          </div>
+          <div class="glossary-item">
+            <b>Bootstrap &amp; Tilt "BELUM TERUKUR"</b>
+            Bootstrap (&lt;10 atau &lt;21 sesi) berarti histori belum lengkap. Tilt <i>Belum Terukur</i> menandakan data dua sisi belum memadai — sistem menolak mengisi nol palsu.
+          </div>
+          <div class="glossary-item">
+            <b>Underwater, Extended &amp; Proyeksi R1/Maks</b>
+            <i>Underwater</i> berarti harga di bawah Net Cost bandar (bukan sinyal beli otomatis). R1/Maks dibatasi 2× ATR14 &amp; fraksi BEI; eksekusi dan Stop Loss tetap ikuti Decision &amp; Rencana.
+          </div>
+        </div>
+      </details>
     </main>
   </div>
 </div>
+
+<dialog id="watchlist-dialog" class="wl-dialog" closedby="any" aria-labelledby="watchlist-dialog-title">
+  <div class="wl-dialog-inner">
+    <div class="wl-dialog-head">
+      <div>
+        <h2 id="watchlist-dialog-title">Atur Watchlist Inti</h2>
+        <p class="wl-sub">Tambah atau hapus emiten pilihan Anda untuk filter Universe <b>Watchlist Inti</b>.</p>
+      </div>
+      <button type="button" class="icon-btn" id="wl-close-btn" aria-label="Tutup dialog Watchlist Inti">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <form id="wl-add-form" class="wl-add-form">
+      <label class="visually-hidden" for="wl-add-input">Tambah kode emiten BEI</label>
+      <input id="wl-add-input" type="text" list="wl-ticker-suggestions" placeholder="Tambah emiten (mis. ANTM, ADRO, PGAS)…" autocomplete="off" autofocus>
+      <datalist id="wl-ticker-suggestions"></datalist>
+      <button type="submit" class="btn-primary-sm">Tambah</button>
+    </form>
+    <div id="wl-feedback" class="wl-feedback" role="status"></div>
+
+    <div class="wl-section">
+      <div class="wl-list-head">
+        <span>Saran cepat dari kandidat terpantau</span>
+      </div>
+      <div id="wl-quick-picks" class="wl-quick-picks"></div>
+    </div>
+
+    <div class="wl-section">
+      <div class="wl-list-head">
+        <span id="wl-count-lbl">Daftar aktif (15 emiten)</span>
+        <span class="num-mut">Klik × untuk menghapus</span>
+      </div>
+      <ul id="wl-chip-list" class="wl-chip-list"></ul>
+    </div>
+
+    <p class="wl-help">Tersimpan di browser Anda (langsung aktif di Vercel maupun lokal). Untuk menjadikan default permanen saat ingest MCP Python, salin JSON <code>core15</code> ke <code>data/raw/lq45_universe.json</code> lalu jalankan <code>npm run build:data</code>.</p>
+
+    <div class="wl-dialog-foot">
+      <div class="wl-foot-left">
+        <button type="button" class="btn-ghost" id="wl-reset-btn">Reset Default</button>
+        <button type="button" class="btn-ghost" id="wl-copy-btn">Salin JSON core15</button>
+      </div>
+      <div class="wl-foot-right">
+        <button type="button" class="btn-ghost" id="wl-cancel-btn">Batal</button>
+        <button type="button" class="btn-primary-sm" id="wl-save-btn">Simpan &amp; Terapkan</button>
+      </div>
+    </div>
+  </div>
+</dialog>
 
 <div class="scrim" id="scrim" data-open="false"></div>
 <script src="assets/js/desk-theme.js" defer></script>

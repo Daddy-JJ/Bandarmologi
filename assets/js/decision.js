@@ -1,6 +1,6 @@
 'use strict';
 
-import { callMcpTool, esc, fmtIDR, fmtPct, fmtPrice, getBrokerMeta, renderAiMarkdown, sortDesc } from './lib.js';
+import { callMcpTool, esc, fmtIDR, fmtPct, fmtPrice, getBrokerMeta, renderAiMarkdown, requestAiAnalysis, sortDesc } from './lib.js';
 
 const numFmt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 const intFmt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
@@ -1890,18 +1890,17 @@ function aiAnalystSection(d, isStale, layer2Entry, intelItem = null) {
     renderAiMarkdown(out, 'Klik tombol di atas atau pilih pertanyaan cepat untuk menyusun Key Takeaways & Second Opinion berbasis seluruh layer data terkumpul.', { muted: true });
   }
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  async function runAiDecision({ skipCache = false } = {}) {
     const question = input.value.trim();
     const live = layer2LiveCache.get(d.ticker);
     const cacheKey = `${key}|${Boolean(live?.tickBundle)}|${Boolean(live?.amOrderbook)}|${Boolean(live?.fundamentals)}|${question}`;
-    if (aiCache.has(cacheKey)) {
+    if (!skipCache && aiCache.has(cacheKey)) {
       renderAiMarkdown(out, aiCache.get(cacheKey), { muted: false });
       return;
     }
     btn.disabled = true;
     btn.textContent = 'Menyusun Resume AI…';
-    renderAiMarkdown(out, 'Menghubungi endpoint /api/analyze (auto-fallback model Free Tier aktif)…', { muted: false });
+    renderAiMarkdown(out, 'Menghubungi Gemini Fast-First (dengan fallback deterministik bila padat)…', { muted: false });
     try {
       const mergedLayer2 = {
         ...(layer2Entry || {}),
@@ -1909,24 +1908,29 @@ function aiAnalystSection(d, isStale, layer2Entry, intelItem = null) {
         ...(live?.amOrderbook ? { amOrderbook: live.amOrderbook } : {}),
         ...(live?.fundamentals ? { fundamentals: live.fundamentals, dividends: live.dividends } : {}),
       };
-      const resp = await fetch('/api/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const res = await requestAiAnalysis({
+        endpointPayload: {
+          mode: 'decision',
           decision: d,
           layer2: Object.keys(mergedLayer2).length ? mergedLayer2 : null,
           intel: intelItem || null,
           question,
-        }),
-        signal: AbortSignal.timeout(45000),
+        },
+        cacheKey: `decision|${cacheKey}`,
+        headerLabel: `Snapshot: ${d.data_as_of}${isStale ? ' (HISTORI / STALE)' : ''}`,
+        skipCache,
       });
-      const payload = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(payload?.error || `HTTP ${resp.status}`);
-      const text = payload.analysis || 'Tidak ada respons teks.';
-      const header = `[Model: ${payload.model || 'gemini-4-hydrogen'}${payload.fallbackUsed ? ' (fallback)' : ''} · Snapshot: ${d.data_as_of}${isStale ? ' (HISTORI / STALE)' : ''}]\n\n`;
-      const full = header + text;
-      aiCache.set(cacheKey, full);
-      renderAiMarkdown(out, full, { muted: false });
+      if (res.source !== 'deterministic-fallback') {
+        aiCache.set(cacheKey, res.text);
+      }
+      renderAiMarkdown(out, res.text, { muted: false });
+      if (res.source === 'deterministic-fallback') {
+        const retryBtn = el('button', 'Coba Ulang Gemini', 'chip-btn');
+        retryBtn.type = 'button';
+        retryBtn.style.marginTop = '10px';
+        retryBtn.addEventListener('click', () => runAiDecision({ skipCache: true }));
+        out.append(retryBtn);
+      }
     } catch (err) {
       const msg = String(err?.message || 'Terjadi kesalahan').replace(/\.+$/, '');
       renderAiMarkdown(out, `Analisa AI belum tersedia: ${msg}. Pastikan GEMINI_API_KEY diset di .env.local (lokal) atau Environment Variable Vercel.`, { muted: false });
@@ -1934,6 +1938,11 @@ function aiAnalystSection(d, isStale, layer2Entry, intelItem = null) {
       btn.disabled = false;
       btn.textContent = 'Buat Resume & Key Takeaways (Gemini)';
     }
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    runAiDecision();
   });
 
   wrap.append(form, out);

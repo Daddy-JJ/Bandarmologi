@@ -13,6 +13,7 @@ SCRIPTS = Path(__file__).resolve().parent
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+from ai_brief_engine import build_intel_item_ai_brief, build_radar_ai_brief  # noqa: E402
 from bandar_contract import validate_bandar_intel  # noqa: E402
 from bandar_engine import (  # noqa: E402
     FLOW_PHASE_LABELS_ID,
@@ -217,6 +218,7 @@ def build_bandar_intel(
         item['flagDescriptions'] = cross['flagDescriptions']
         item['confluence2x'] = cross['confluence2x']
         item['reportSummary'] = cross['reportSummary']
+        item['aiBrief'] = build_intel_item_ai_brief(item, radar_row=rref, decision_row=dref)
         items.append(item)
 
     items.sort(
@@ -271,6 +273,7 @@ def build_bandar_intel(
         },
         'guardrail': 'Broker summary adalah aktivitas perantara, bukan kepemilikan. Proyeksi R1/Maks & Tilt Top 5 adalah skenario/pembanding posisi — bukan sinyal beli otomatis atau pengganti Stop Loss Decision Engine.',
         'summary': summary,
+        'marketAiBrief': build_radar_ai_brief(radar_payload, intel_items=items),
         'items': items,
     }
     validate_bandar_intel(payload)

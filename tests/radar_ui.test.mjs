@@ -90,14 +90,17 @@ test('loadCustomWatchlist and saveCustomWatchlist handle persistence and corrupt
   assert.equal(loadCustomWatchlist(storage), null);
 });
 
-test('radar page includes empty-state filter recovery, plain-language glossary, and AI preset question chips', () => {
-  const html = fs.readFileSync(path.resolve('radar.html'), 'utf8');
+test('unified screener page includes consolidated radar tools, empty-state recovery, glossary, and AI preset question chips', () => {
+  const radarRedirectHtml = fs.readFileSync(path.resolve('radar.html'), 'utf8');
+  assert.match(radarRedirectHtml, /intel-bandar\.html\?lensa=smart_money/);
+
+  const html = fs.readFileSync(path.resolve('intel-bandar.html'), 'utf8');
   assert.match(html, /class="glossary"/);
-  assert.match(html, /id="radar-ai-presets"/);
+  assert.match(html, /id="intel-ai-presets"/);
   assert.match(html, /data-ai-question="/);
 
-  const js = fs.readFileSync(path.resolve('assets/js/radar.js'), 'utf8');
-  assert.match(js, /radar-reset-filters/);
+  const js = fs.readFileSync(path.resolve('assets/js/intel-bandar.js'), 'utf8');
+  assert.match(js, /intel-reset-filters/);
   assert.match(js, /brokerTagHtml|getBrokerMeta/);
   assert.match(js, /renderAiMarkdown/);
   assert.match(js, /confluence2x/);
