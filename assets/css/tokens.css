@@ -49,6 +49,17 @@
   --brk-foreign: #ef4444;
   --brk-foreign-ink: #fca5a5;
 
+  /* pita dominasi pasar: FOREIGN, DOMESTIC, NETRAL */
+  --dom-foreign: #8b5cf6;
+  --dom-foreign-bg: rgba(139, 92, 246, 0.24);
+  --dom-foreign-ink: #ddd6fe;
+  --dom-domestic: #f97316;
+  --dom-domestic-bg: rgba(249, 115, 22, 0.22);
+  --dom-domestic-ink: #fed7aa;
+  --dom-netral: #64748b;
+  --dom-netral-bg: rgba(100, 116, 139, 0.22);
+  --dom-netral-ink: #cbd5e1;
+
   --radius-sm: 4px;
   --radius: 8px;
   --radius-lg: 12px;
@@ -88,5 +99,14 @@
   --brk-bumn-ink: #14532d;
   --brk-foreign: #b91c1c;
   --brk-foreign-ink: #7f1d1d;
+  --dom-foreign: #6d28d9;
+  --dom-foreign-bg: rgba(109, 40, 217, 0.14);
+  --dom-foreign-ink: #4c1d95;
+  --dom-domestic: #c2410c;
+  --dom-domestic-bg: rgba(194, 65, 12, 0.14);
+  --dom-domestic-ink: #7c2d12;
+  --dom-netral: #475569;
+  --dom-netral-bg: rgba(71, 85, 105, 0.14);
+  --dom-netral-ink: #334155;
   --color-ring: #0f172a;
 }

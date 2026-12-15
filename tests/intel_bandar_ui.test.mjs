@@ -209,4 +209,17 @@ test('unified Screener Terpadu page provides 3 pillars, why-watch reasoning, wat
   assert.match(js, /brokerTagHtml|getBrokerMeta/);
   assert.match(js, /renderAiMarkdown/);
   assert.match(js, /buildWhyWatchReason/);
+  assert.match(js, /preset-groups-host/);
+  assert.match(js, /watchlist-cards-grid/);
+  assert.match(html, /id="preset-sidebar"/);
+  assert.match(html, /id="watchlist-cards-sec"/);
+
+  const presetItems = [
+    { ...FIXTURES[0], presets: ['confluence_2x', 'foreign_accumulation'] },
+    { ...FIXTURES[1], presets: ['waspada'] },
+  ];
+  assert.deepEqual(
+    filterIntelItems(presetItems, { lens: 'all', preset: 'foreign_accumulation' }).map((x) => x.ticker),
+    ['BREN'],
+  );
 });

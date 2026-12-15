@@ -7,6 +7,35 @@ from statistics import correlation, mean, median, StatisticsError
 from typing import Any, Mapping, NotRequired, Sequence, TypedDict
 
 RULES_VERSION = '1.0.0'
+DOMINANCE_NEUTRAL_THRESHOLD = 0.05
+
+
+def build_market_dominance_series(
+    days: Sequence[str],
+    bars_by_date: Mapping[str, Mapping[str, Any]],
+    foreign_by_date: Mapping[str, float | None],
+) -> list[dict[str, Any]]:
+    """Classify each session as FOREIGN, DOMESTIC, or NETRAL from net foreign vs turnover."""
+    out: list[dict[str, Any]] = []
+    for d in days:
+        fn = foreign_by_date.get(d)
+        bar = bars_by_date.get(d) or {}
+        tv = bar.get('tradeValue') if bar.get('tradeValue') is not None else bar.get('value')
+        if not _num(fn):
+            out.append({'r': None, 'f': None, 'p': None, 'why': 'no_foreign_flow'})
+            continue
+        if not _num(tv) or tv <= 0:
+            out.append({'r': None, 'f': None, 'p': None, 'why': 'no_turnover'})
+            continue
+        ratio = fn / tv
+        if abs(ratio) < DOMINANCE_NEUTRAL_THRESHOLD:
+            regime = 'NETRAL'
+        elif ratio > 0:
+            regime = 'FOREIGN'
+        else:
+            regime = 'DOMESTIC'
+        out.append({'r': regime, 'f': int(round(fn)), 'p': round(ratio * 100.0, 1)})
+    return out
 
 
 class PriceBar(TypedDict):

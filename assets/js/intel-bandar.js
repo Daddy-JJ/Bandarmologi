@@ -511,6 +511,10 @@ export function filterIntelItems(items, filters = {}) {
       }
     }
 
+    if (filters.preset && filters.preset !== 'all') {
+      if (!Array.isArray(item.presets) || !item.presets.includes(filters.preset)) return false;
+    }
+
     if (q) {
       const leader = item.campaign?.leader?.brokerCode || '';
       const cand = item.campaign?.leaderCandidate?.brokerCode || '';
@@ -633,11 +637,18 @@ export function initIntelBandarPage() {
   const scrim = document.getElementById('scrim');
   const menuBtn = document.getElementById('menu-btn');
 
+  const wlCardsSec = document.getElementById('watchlist-cards-sec');
+  const wlCardsGrid = document.getElementById('watchlist-cards-grid');
+  const wlCardsCount = document.getElementById('wl-cards-count');
+  const presetGroupsHost = document.getElementById('preset-groups-host');
+  const presetClearBtn = document.getElementById('preset-clear-btn');
+
   let payload = null;
   let radarData = null;
   let activeTicker = null;
   let activeLens = 'confluence';
   let activeIntent = 'all';
+  let activePreset = 'all';
   let activeAiMode = 'intel-bandar';
   let customWatchlist = loadCustomWatchlist();
   let defaultCoreTickers = [];
@@ -963,6 +974,66 @@ export function initIntelBandarPage() {
     }
   }
 
+  function renderWatchlistCards() {
+    if (!wlCardsSec || !wlCardsGrid || !payload) return;
+    const cards = (payload.items || [])
+      .filter((it) => (it.watchlistCard?.passed ?? 0) >= 2)
+      .sort((a, b) => (b.watchlistCard?.passed ?? 0) - (a.watchlistCard?.passed ?? 0) || (b.sensingScore ?? 0) - (a.sensingScore ?? 0))
+      .slice(0, 5);
+    if (!cards.length) {
+      wlCardsSec.hidden = true;
+      return;
+    }
+    wlCardsSec.hidden = false;
+    const fullCnt = (payload.items || []).filter((it) => (it.watchlistCard?.passed ?? 0) === 3).length;
+    if (wlCardsCount) wlCardsCount.textContent = `${fullCnt} lolos 3/3`;
+
+    wlCardsGrid.innerHTML = cards.map((it) => {
+      const wc = it.watchlistCard || {};
+      const chips = (wc.checks || []).map((c) => `<span class="badge ${c.tone === 'warn' ? 'wait' : 'good'}">${esc(c.label)}</span>`).join('');
+      return `<article class="wl-card">
+        <div class="wl-card-head">
+          <div>
+            <strong>${esc(it.ticker)}</strong>
+            <div class="wl-card-sub">${esc(it.grup || (it.inLq45 ? 'LQ45' : 'Dinamis'))}</div>
+          </div>
+          <span class="badge ${wc.passed === 3 ? 'good' : 'info'}">${esc(wc.score || '—')}</span>
+        </div>
+        <div class="wl-chips">${chips}</div>
+        <dl class="wl-kv">
+          <div class="wl-kv-row"><dt>Rel vs IHSG (20S)</dt><dd><b class="${signCls(wc.relVsIhsgPct)}">${wc.relVsIhsgPct != null ? fmtPct(wc.relVsIhsgPct, 1) : '—'}</b></dd></div>
+          <div class="wl-kv-row"><dt>Asing 1D / 5D</dt><dd><b class="${signCls(wc.foreignNet1d)}">${fmtIDR(wc.foreignNet1d)}</b></dd></div>
+          <div class="wl-kv-row"><dt>Nilai 1D</dt><dd><b>${fmtIDR(wc.tradeValue)}</b></dd></div>
+        </dl>
+        <a class="radar-audit-btn" href="decision.html?ticker=${encodeURIComponent(it.ticker)}" style="justify-self:start">Lihat analisa lengkap →</a>
+      </article>`;
+    }).join('');
+  }
+
+  function renderPresetSidebar() {
+    if (!presetGroupsHost || !payload) return;
+    const catalog = payload.presetCatalog || [];
+    const items = payload.items || [];
+    const catNames = [
+      ['signature', 'Signature'],
+      ['retail', 'Retail / Domestik Flow'],
+      ['foreign', 'Foreign Flow'],
+      ['bandarmology', 'Bandarmology'],
+    ];
+    presetGroupsHost.innerHTML = catNames.map(([catKey, catLabel]) => {
+      const groupPresets = catalog.filter((p) => p.category === catKey);
+      if (!groupPresets.length) return '';
+      const btns = groupPresets.map((p) => {
+        const cnt = items.filter((it) => Array.isArray(it.presets) && it.presets.includes(p.id)).length;
+        return `<button type="button" class="preset-btn" data-preset-id="${esc(p.id)}" aria-pressed="${activePreset === p.id}" title="${esc(p.desc || p.label)}">
+          <span>${esc(p.label)}</span>
+          <span class="cnt">${cnt}</span>
+        </button>`;
+      }).join('');
+      return `<div class="preset-group"><div class="preset-cat-title">${esc(catLabel)}</div><div class="preset-list">${btns}</div></div>`;
+    }).join('');
+  }
+
   function renderTable() {
     if (!payload) return;
     const coreSet = getActiveCoreSet();
@@ -973,6 +1044,7 @@ export function initIntelBandarPage() {
       position: fPos?.value,
       universe: fUniverse?.value,
       intentPreset: activeIntent,
+      preset: activePreset,
       query: fQuery?.value,
       coreSet,
       radarByTicker,
@@ -1371,11 +1443,13 @@ export function initIntelBandarPage() {
       if (fUniverse) fUniverse.value = 'all';
       if (fQuery) fQuery.value = '';
       activeIntent = 'all';
+      activePreset = 'all';
       if (intentWrap) {
         for (const b of intentWrap.querySelectorAll('.intent-btn')) {
           b.setAttribute('aria-pressed', String(b.dataset.intent === 'all'));
         }
       }
+      renderPresetSidebar();
       setActiveLens('all');
       return;
     }
@@ -1403,6 +1477,28 @@ export function initIntelBandarPage() {
       b.setAttribute('aria-pressed', String(b === btn));
     }
     renderTable();
+  });
+
+  presetGroupsHost?.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('button[data-preset-id]');
+    if (!btn) return;
+    const pid = btn.dataset.presetId || 'all';
+    activePreset = activePreset === pid ? 'all' : pid;
+    if (activePreset !== 'all' && activePreset !== 'confluence_2x' && activeLens === 'confluence') {
+      setActiveLens('all');
+    }
+    const meta = (payload?.presetCatalog || []).find((p) => p.id === activePreset);
+    if (lensExplainEl && meta) {
+      lensExplainEl.innerHTML = `Preset <b>${esc(meta.label)}</b>: ${esc(meta.desc)}`;
+    }
+    renderPresetSidebar();
+    renderTable();
+  });
+
+  presetClearBtn?.addEventListener('click', () => {
+    activePreset = 'all';
+    renderPresetSidebar();
+    setActiveLens(activeLens);
   });
 
   aiPresets?.addEventListener('click', (e) => {
@@ -1555,6 +1651,8 @@ export function initIntelBandarPage() {
       }
 
       renderPillarHub();
+      renderWatchlistCards();
+      renderPresetSidebar();
       renderLiveAndPulse(radarData);
 
       const sp = new URL(location.href).searchParams;

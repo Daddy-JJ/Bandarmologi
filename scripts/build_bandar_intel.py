@@ -23,6 +23,7 @@ from bandar_engine import (  # noqa: E402
     summarize_daily_tilt,
 )
 from decision_inputs import _origin_from_broker_type, load_inputs  # noqa: E402
+from screener_presets import PRESET_CATALOG, evaluate_item_presets  # noqa: E402
 
 
 def _read_json(path: Path, default: Any) -> Any:
@@ -112,8 +113,15 @@ def build_bandar_intel(
     universe = _read_json(raw_dir / 'lq45_universe.json', {'lq45': [], 'core15': []})
     mcp_store = _read_json(raw_dir / 'mcp_store.json', {'sources': {}, 'tickers': {}})
     calendar = _read_json(raw_dir / 'calendar_data.json', {'pairs': []})
+    conglomerates_cfg = _read_json(raw_dir / 'conglomerates.json', {'groups': []})
     decisions_payload = _read_json(decisions_path, {'dataAsOf': None, 'decisions': []})
     radar_payload = _read_json(radar_path, {'dataAsOf': None, 'candidates': []})
+
+    grup_by_ticker = {t: g['name'] for g in (conglomerates_cfg.get('groups') or []) for t in (g.get('tickers') or [])}
+    ihsg_list = sorted((mcp_store.get('ihsg') or []), key=lambda r: r.get('date') or '')
+    ihsg_ret_20d = None
+    if len(ihsg_list) >= 21 and ihsg_list[-1].get('close') and ihsg_list[-21].get('close'):
+        ihsg_ret_20d = ((ihsg_list[-1]['close'] / ihsg_list[-21]['close']) - 1.0) * 100.0
 
     broker_names = {p['broker']: p.get('bname') for p in (calendar.get('pairs') or []) if p.get('broker')}
     lq45_set = set(universe.get('lq45') or [])
@@ -218,6 +226,20 @@ def build_bandar_intel(
         item['flagDescriptions'] = cross['flagDescriptions']
         item['confluence2x'] = cross['confluence2x']
         item['reportSummary'] = cross['reportSummary']
+        t_prices = sorted((tstore.get('prices') or []), key=lambda p: p.get('date') or '')
+        t_ret_20d = None
+        if len(t_prices) >= 21 and t_prices[-1].get('close') and t_prices[-21].get('close'):
+            t_ret_20d = ((t_prices[-1]['close'] / t_prices[-21]['close']) - 1.0) * 100.0
+        preset_res = evaluate_item_presets(
+            item=item,
+            radar_row=rref,
+            ihsg_ret_20d=ihsg_ret_20d,
+            ticker_ret_20d=t_ret_20d,
+            grup_name=grup_by_ticker.get(ticker),
+        )
+        item['presets'] = preset_res['presets']
+        item['grup'] = preset_res['grup']
+        item['watchlistCard'] = preset_res['watchlistCard']
         item['aiBrief'] = build_intel_item_ai_brief(item, radar_row=rref, decision_row=dref)
         items.append(item)
 
@@ -273,6 +295,7 @@ def build_bandar_intel(
         },
         'guardrail': 'Broker summary adalah aktivitas perantara, bukan kepemilikan. Proyeksi R1/Maks & Tilt Top 5 adalah skenario/pembanding posisi — bukan sinyal beli otomatis atau pengganti Stop Loss Decision Engine.',
         'summary': summary,
+        'presetCatalog': PRESET_CATALOG,
         'marketAiBrief': build_radar_ai_brief(radar_payload, intel_items=items),
         'items': items,
     }

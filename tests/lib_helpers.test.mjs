@@ -51,6 +51,11 @@ test('getBrokerMeta categorizes Lokal (ungu), BUMN (hijau), and Asing (merah) wi
   assert.equal(bk.colorClass, 'is-foreign');
   assert.match(bk.name, /J\.P\. Morgan/i);
 
+  const akDom = lib.getBrokerMeta('AK', null, 'domestic');
+  assert.equal(akDom.category, 'foreign');
+  assert.equal(akDom.flowOrigin, 'domestic');
+  assert.match(akDom.tooltip, /Asing · arus Domestik/);
+
   const dec = JSON.parse(fs.readFileSync(path.resolve('data/decisions.json'), 'utf8'));
   const codes = new Set();
   for (const d of dec.decisions) {

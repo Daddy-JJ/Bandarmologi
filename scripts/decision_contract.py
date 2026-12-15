@@ -88,3 +88,15 @@ def validate_snapshot(payload: dict[str, Any]) -> None:
             require(bv is not None and sv is not None and bv >= 0 and sv >= 0, f'{ticker}.calendar.values')
             if nv is not None:
                 require(abs(nv - (bv - sv)) <= 1, f'{ticker}.calendar.reconcile')
+        dom = cal.get('dominance')
+        if dom is not None:
+            require(isinstance(dom, list) and len(dom) == len(cal['dates']), f'{ticker}.calendar.dominance')
+            for idx, drow in enumerate(dom):
+                require(isinstance(drow, dict), f'{ticker}.calendar.dominance[{idx}]')
+                reg = drow.get('r')
+                require(reg in {'FOREIGN', 'DOMESTIC', 'NETRAL', None}, f'{ticker}.calendar.dominance[{idx}].r')
+                if reg is None:
+                    require(isinstance(drow.get('why'), str) and bool(drow['why']), f'{ticker}.calendar.dominance[{idx}].why')
+                else:
+                    require(isinstance(drow.get('f'), (int, float)) and isfinite(drow['f']), f'{ticker}.calendar.dominance[{idx}].f')
+                    require(isinstance(drow.get('p'), (int, float)) and isfinite(drow['p']), f'{ticker}.calendar.dominance[{idx}].p')

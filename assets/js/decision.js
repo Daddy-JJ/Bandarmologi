@@ -234,6 +234,136 @@ export function buildCalendarSeries(cal, selectedBroker = 'ALL', unit = 'rp') {
   return { dates, brokers, matrix, points };
 }
 
+export function buildCandleChartModel(candles = [], daysLimit = 66) {
+  const list = Array.isArray(candles) ? candles.slice(-Math.max(1, daysLimit)) : [];
+  if (!list.length) return { bars: [], minPrice: 0, maxPrice: 1, maxVol: 1, domSpans: [] };
+  let minPrice = Infinity;
+  let maxPrice = -Infinity;
+  let maxVol = 1;
+  const bars = list.map((row, idx) => {
+    const [date, open, high, low, close, volume, foreignNet, domCode] = row;
+    if (low < minPrice) minPrice = low;
+    if (high > maxPrice) maxPrice = high;
+    if (volume > maxVol) maxVol = volume;
+    const regime = domCode === 'F' ? 'FOREIGN' : domCode === 'D' ? 'DOMESTIC' : domCode === 'N' ? 'NETRAL' : 'UNAVAILABLE';
+    return { idx, date, open, high, low, close, volume, foreignNet, regime };
+  });
+  const domSpans = [];
+  for (let i = 0; i < bars.length; i += 1) {
+    const last = domSpans[domSpans.length - 1];
+    if (last && last.regime === bars[i].regime) {
+      last.endIdx = i;
+      last.count += 1;
+    } else {
+      domSpans.push({ regime: bars[i].regime, startIdx: i, endIdx: i, count: 1 });
+    }
+  }
+  return { bars, minPrice, maxPrice, maxVol, domSpans };
+}
+
+export function buildCompositeOverlay(bars = [], allCandlesCount = 0, brokerSeries = null, activeCodes = [], combine = false) {
+  if (!bars.length || !brokerSeries?.brokers?.length || !activeCodes.length) return [];
+  const startGlobalIdx = Math.max(0, allCandlesCount - bars.length);
+  const selected = brokerSeries.brokers.filter((b) => activeCodes.includes(b.code));
+  if (!selected.length) return [];
+
+  const toCumulativeLine = (netByLocalIdx) => {
+    const pts = [];
+    let cum = 0;
+    for (let i = 0; i < bars.length; i += 1) {
+      if (netByLocalIdx.has(i)) {
+        cum += netByLocalIdx.get(i);
+        pts.push({ idx: i, cum });
+      }
+    }
+    return pts;
+  };
+
+  if (combine) {
+    const sumMap = new Map();
+    for (const b of selected) {
+      for (const [gIdx, nv] of b.pts || []) {
+        const lIdx = gIdx - startGlobalIdx;
+        if (lIdx >= 0 && lIdx < bars.length) {
+          sumMap.set(lIdx, (sumMap.get(lIdx) || 0) + nv);
+        }
+      }
+    }
+    const pts = toCumulativeLine(sumMap);
+    return pts.length ? [{ code: `GABUNGAN (${selected.map((b) => b.code).join('+')})`, isCombined: true, pts }] : [];
+  }
+
+  return selected
+    .map((b) => {
+      const m = new Map();
+      for (const [gIdx, nv] of b.pts || []) {
+        const lIdx = gIdx - startGlobalIdx;
+        if (lIdx >= 0 && lIdx < bars.length) m.set(lIdx, nv);
+      }
+      return { code: b.code, orig: b.orig, isCombined: false, pts: toCumulativeLine(m) };
+    })
+    .filter((line) => line.pts.length > 0);
+}
+
+export function filterPnlRows(windowObj, originFilter = 'ALL') {
+  const rows = Array.isArray(windowObj?.rows) ? windowObj.rows : [];
+  const filtered = rows.filter((r) => {
+    if (originFilter === 'FOREIGN') return r.origin === 'foreign';
+    if (originFilter === 'DOMESTIC') return r.origin === 'domestic' || r.origin === 'bumn';
+    return true;
+  });
+  const profit = filtered.filter((r) => (r.totalPnl ?? 0) > 0).sort((a, b) => (b.totalPnl ?? 0) - (a.totalPnl ?? 0));
+  const loss = filtered.filter((r) => (r.totalPnl ?? 0) < 0).sort((a, b) => (a.totalPnl ?? 0) - (b.totalPnl ?? 0));
+  const active = [...filtered].sort((a, b) => (b.grossVal ?? 0) - (a.grossVal ?? 0));
+  return { profit, loss, active };
+}
+
+export function buildDominanceSpans(cal) {
+  const dates = Array.isArray(cal?.dates) ? [...cal.dates] : [];
+  const rawDom = Array.isArray(cal?.dominance) ? cal.dominance : [];
+  // Align dominance entries to chronological dates order (buildCalendarSeries sorts dates ascending)
+  const datePairs = dates.map((d, idx) => ({ d, raw: rawDom[idx] ?? null })).sort((a, b) => a.d.localeCompare(b.d));
+  const summary = { FOREIGN: 0, DOMESTIC: 0, NETRAL: 0, UNAVAILABLE: 0 };
+  const points = datePairs.map(({ d, raw }) => {
+    const reg = raw?.r;
+    const validReg = reg === 'FOREIGN' || reg === 'DOMESTIC' || reg === 'NETRAL' ? reg : 'UNAVAILABLE';
+    summary[validReg] += 1;
+    const f = typeof raw?.f === 'number' && Number.isFinite(raw.f) ? raw.f : null;
+    const p = typeof raw?.p === 'number' && Number.isFinite(raw.p) ? raw.p : null;
+    return {
+      date: d,
+      regime: validReg,
+      missing: validReg === 'UNAVAILABLE',
+      foreignNet: f,
+      domesticNet: f == null ? null : -f,
+      netSharePct: p,
+      reason: raw?.why ?? null,
+    };
+  });
+
+  const spans = [];
+  for (let i = 0; i < points.length; i += 1) {
+    const pt = points[i];
+    const last = spans[spans.length - 1];
+    if (last && last.regime === pt.regime) {
+      last.endIdx = i;
+      last.count += 1;
+      last.endDate = pt.date;
+    } else {
+      spans.push({
+        regime: pt.regime,
+        startIdx: i,
+        endIdx: i,
+        count: 1,
+        startDate: pt.date,
+        endDate: pt.date,
+      });
+    }
+  }
+  const hasData = points.some((pt) => !pt.missing);
+  return { points, spans, summary, hasData };
+}
+
 const COST_ZONE_LABEL = {
   DISKON_UNDERWATER: 'Diskon / Underwater (< −2%)',
   IDEAL_NEAR_COST: 'Ideal Dekat Modal (−2% s.d +5%)',
@@ -988,17 +1118,18 @@ function brokerLegendNode() {
 function brokerCalendarSection(cal) {
   const rawDates = Array.isArray(cal?.dates) ? [...cal.dates].sort() : [];
   const rawBrokers = Array.isArray(cal?.brokers) ? [...cal.brokers].sort() : [];
-  if (!rawDates.length || !rawBrokers.length) {
+  const domInfo = buildDominanceSpans(cal);
+  if (!rawDates.length || (!rawBrokers.length && !domInfo.hasData)) {
     const emptyBox = semanticCard(
       'Data flow broker harian belum tersedia',
       'tone-note',
       'NOTE',
-      el('p', `Tidak ada record broker harian pada ${rawDates.length} sesi kalender untuk emiten ini (UNAVAILABLE — bukan transaksi nol).`),
+      el('p', `Tidak ada record broker maupun dominasi arus harian pada ${rawDates.length} sesi kalender untuk emiten ini (UNAVAILABLE — bukan transaksi nol).`),
     );
     return panel('Kalender flow broker', { tag: 'FAKTA', hint: `${rawDates.length} sesi × ${rawBrokers.length} broker` }, emptyBox);
   }
 
-  let selectedBroker = rawBrokers.length > 1 ? 'ALL' : rawBrokers[0];
+  let selectedBroker = rawBrokers.length > 1 ? 'ALL' : (rawBrokers[0] || 'MARKET_FOREIGN');
   let unit = 'rp';
   let activeIdx = rawDates.length - 1;
   let auditOpen = false;
@@ -1032,8 +1163,27 @@ function brokerCalendarSection(cal) {
     makeLegend('sell', 'Net Jual (SELL)'),
     makeLegend('line', 'Kumulatif periode'),
     makeLegend('miss', 'Tidak ada record (UNAVAILABLE — bukan 0)', 'MISSING'),
+    makeLegend('dom-f', 'Dominasi FOREIGN (Asing net ≥+5% turnover)'),
+    makeLegend('dom-d', 'Dominasi DOMESTIC (Domestik net ≥+5% turnover)'),
+    makeLegend('dom-n', 'Dominasi NETRAL (<5% turnover)'),
     brokerLegendNode(),
   );
+
+  const domSummaryBar = el('div', null, 'dom-summary-bar');
+  const domPills = el('div', null, 'dom-summary-pills');
+  domPills.append(el('strong', `Dominasi ${rawDates.length}S:`));
+  const addDomCount = (cls, label, n) => {
+    const pill = el('span', `${label} ${n}s`, `dom-pill ${cls}`);
+    domPills.append(pill);
+  };
+  addDomCount('foreign', 'FOREIGN', domInfo.summary.FOREIGN);
+  addDomCount('domestic', 'DOMESTIC', domInfo.summary.DOMESTIC);
+  addDomCount('netral', 'NETRAL', domInfo.summary.NETRAL);
+  if (domInfo.summary.UNAVAILABLE > 0) {
+    addDomCount('unavailable', 'UNAVAILABLE', domInfo.summary.UNAVAILABLE);
+  }
+  const domNote = el('span', rawBrokers.length ? 'Ambang dominasi ±5% nilai transaksi harian' : 'Mode arus pasar Asing vs Domestik (broker detail tidak tersedia)', 'desk-muted');
+  domSummaryBar.append(domPills, domNote);
 
   const chartWrap = el('div', null, 'cal-chart-wrap');
   const inspector = el('div', null, 'cal-inspector');
@@ -1041,48 +1191,94 @@ function brokerCalendarSection(cal) {
   const auditWrap = el('div', null, 'cal-audit-wrap');
   auditWrap.hidden = true;
 
-  const formatMetric = (val) => (unit === 'lot' ? fmtLot(val) : fmtIDR(val));
+  const formatMetric = (val) => (selectedBroker !== 'MARKET_FOREIGN' && unit === 'lot' ? fmtLot(val) : fmtIDR(val));
+
+  const buildMarketForeignSeries = () => {
+    let running = 0;
+    let started = false;
+    const points = domInfo.points.map((dp) => {
+      if (dp.missing || dp.foreignNet == null) {
+        return { date: dp.date, missing: true, value: null, cumulative: null, parts: [] };
+      }
+      running += dp.foreignNet;
+      started = true;
+      return { date: dp.date, missing: false, value: dp.foreignNet, cumulative: started ? running : null, parts: [] };
+    });
+    return { points, matrix: new Map() };
+  };
+
+  const domBadgeClass = (regime) => (
+    regime === 'FOREIGN' ? 'foreign' : regime === 'DOMESTIC' ? 'domestic' : regime === 'NETRAL' ? 'netral' : 'unavailable'
+  );
 
   const updateInspector = (seriesPoints, idx) => {
     const p = seriesPoints[idx] || seriesPoints[seriesPoints.length - 1];
-    if (!p) return;
-    if (p.missing) {
-      inspector.replaceChildren(
-        el('strong', p.date),
-        el('span', 'Tidak ada record broker (UNAVAILABLE — bukan transaksi flat 0).', 'desk-muted'),
-      );
-      return;
-    }
+    const domPt = domInfo.points[idx] || domInfo.points[domInfo.points.length - 1];
+    if (!p && !domPt) return;
     const left = el('div');
-    const netText = p.value === 0 ? 'FLAT (0)' : formatMetric(p.value);
-    const valSpan = el('strong', netText, p.value > 0 ? 'positive' : p.value < 0 ? 'negative' : 'desk-muted');
-    left.append(el('strong', p.date), document.createTextNode(' · Neto: '), valSpan);
-    if (p.cumulative != null) {
-      left.append(document.createTextNode(' · Kumulatif: '), el('strong', formatMetric(p.cumulative)));
+    const dateLbl = p?.date || domPt?.date || '—';
+    left.append(el('strong', dateLbl));
+
+    if (domPt) {
+      left.append(document.createTextNode(' '));
+      const dBadge = el('span', domPt.regime, `dom-pill ${domBadgeClass(domPt.regime)}`);
+      left.append(dBadge);
+      if (!domPt.missing && domPt.foreignNet != null) {
+        const pctTxt = domPt.netSharePct == null ? '' : ` (${domPt.netSharePct > 0 ? '+' : ''}${domPt.netSharePct.toFixed(1)}% turnover)`;
+        left.append(
+          document.createTextNode(' · Asing: '),
+          el('strong', fmtIDR(domPt.foreignNet), domPt.foreignNet >= 0 ? 'positive' : 'negative'),
+          document.createTextNode(' · Domestik: '),
+          el('strong', fmtIDR(domPt.domesticNet), domPt.domesticNet >= 0 ? 'positive' : 'negative'),
+          el('span', pctTxt, 'desk-muted'),
+        );
+      } else if (domPt.missing) {
+        left.append(el('span', ` · Dominasi UNAVAILABLE (${domPt.reason || 'data belum tersedia'})`, 'desk-muted'));
+      }
+    }
+
+    if (p && !p.missing) {
+      const netText = p.value === 0 ? 'FLAT (0)' : formatMetric(p.value);
+      const valSpan = el('strong', netText, p.value > 0 ? 'positive' : p.value < 0 ? 'negative' : 'desk-muted');
+      const flowLabel = selectedBroker === 'MARKET_FOREIGN' ? ' · Asing Hari Ini: ' : ' · Neto Broker: ';
+      left.append(document.createTextNode(flowLabel), valSpan);
+      if (p.cumulative != null) {
+        left.append(document.createTextNode(' · Kumulatif: '), el('strong', formatMetric(p.cumulative)));
+      }
+    } else if (selectedBroker !== 'MARKET_FOREIGN') {
+      left.append(el('span', ' · Broker: UNAVAILABLE', 'desk-muted'));
     }
 
     const detailWrap = el('div', null, 'cal-filter-group');
-    p.parts.forEach((pt, idx) => {
-      if (idx > 0) detailWrap.append(el('span', '|', 'desk-muted'));
-      const bm = getBrokerMeta(pt.brokerCode);
-      const pill = el('span', null, `brk-pill ${bm.colorClass}`);
-      pill.title = bm.tooltip;
-      const dot = el('i', null, 'brk-dot');
-      dot.setAttribute('aria-hidden', 'true');
-      pill.append(dot, document.createTextNode(bm.code));
-      const statTxt = pt.missing
-        ? ': UNAVAILABLE'
-        : `: Beli ${fmtIDR(pt.row.buyValue)} (${fmtLot(pt.row.buyVolume)}) · Jual ${fmtIDR(pt.row.sellValue)} (${fmtLot(pt.row.sellVolume)}) · Avg ${fmtPrice(pt.row.buyAvgPrice)} / ${fmtPrice(pt.row.sellAvgPrice)}`;
-      detailWrap.append(pill, el('span', statTxt, 'desk-muted'));
-    });
-    inspector.replaceChildren(left, detailWrap);
+    if (p && Array.isArray(p.parts) && p.parts.length) {
+      p.parts.forEach((pt, j) => {
+        if (j > 0) detailWrap.append(el('span', '|', 'desk-muted'));
+        const bm = getBrokerMeta(pt.brokerCode);
+        const pill = el('span', null, `brk-pill ${bm.colorClass}`);
+        pill.title = bm.tooltip;
+        const dot = el('i', null, 'brk-dot');
+        dot.setAttribute('aria-hidden', 'true');
+        pill.append(dot, document.createTextNode(bm.code));
+        const statTxt = pt.missing
+          ? ': UNAVAILABLE'
+          : `: Beli ${fmtIDR(pt.row.buyValue)} (${fmtLot(pt.row.buyVolume)}) · Jual ${fmtIDR(pt.row.sellValue)} (${fmtLot(pt.row.sellVolume)}) · Avg ${fmtPrice(pt.row.buyAvgPrice)} / ${fmtPrice(pt.row.sellAvgPrice)}`;
+        detailWrap.append(pill, el('span', statTxt, 'desk-muted'));
+      });
+    }
+    inspector.replaceChildren(left, ...(detailWrap.childNodes.length ? [detailWrap] : []));
   };
 
   const renderChart = () => {
-    const { points, matrix } = buildCalendarSeries(cal, selectedBroker, unit);
+    const { points, matrix } = selectedBroker === 'MARKET_FOREIGN'
+      ? buildMarketForeignSeries()
+      : buildCalendarSeries(cal, selectedBroker, unit);
 
-    // Sync broker chips with 3-way color & hover tooltip
-    const opts = rawBrokers.length > 1 ? ['ALL', ...rawBrokers] : [...rawBrokers];
+    // Sync broker chips with 3-way color & hover tooltip + Asing Net market option
+    const opts = [];
+    if (rawBrokers.length > 1) opts.push('ALL');
+    opts.push(...rawBrokers);
+    if (domInfo.hasData) opts.push('MARKET_FOREIGN');
+
     brokerGroup.replaceChildren(...opts.map((b) => {
       if (b === 'ALL') {
         const btn = el('button', `Semua (${rawBrokers.join('+')})`, 'quick-chip');
@@ -1091,6 +1287,17 @@ function brokerCalendarSection(cal) {
         btn.setAttribute('aria-pressed', String(selectedBroker === 'ALL'));
         btn.addEventListener('click', () => {
           selectedBroker = 'ALL';
+          renderChart();
+        });
+        return btn;
+      }
+      if (b === 'MARKET_FOREIGN') {
+        const btn = el('button', 'Asing Net (Pasar)', 'quick-chip');
+        btn.type = 'button';
+        btn.title = 'Tampilkan net flow harian investor Asing (Rp) di atas pita dominasi';
+        btn.setAttribute('aria-pressed', String(selectedBroker === 'MARKET_FOREIGN'));
+        btn.addEventListener('click', () => {
+          selectedBroker = 'MARKET_FOREIGN';
           renderChart();
         });
         return btn;
@@ -1111,28 +1318,36 @@ function brokerCalendarSection(cal) {
       return btn;
     }));
 
-    // Sync unit buttons
+    // Sync unit buttons (Rp only in MARKET_FOREIGN mode)
+    const unitDisabled = selectedBroker === 'MARKET_FOREIGN';
     unitSeg.replaceChildren(...[['rp', 'Rp'], ['lot', 'Lot']].map(([k, lbl]) => {
       const btn = el('button', lbl);
       btn.type = 'button';
-      btn.setAttribute('aria-pressed', String(unit === k));
+      btn.disabled = unitDisabled && k === 'lot';
+      btn.title = unitDisabled && k === 'lot' ? 'Arus Asing vs Domestik tersedia dalam Rupiah' : '';
+      btn.setAttribute('aria-pressed', String((unitDisabled ? 'rp' : unit) === k));
       btn.addEventListener('click', () => {
+        if (unitDisabled && k === 'lot') return;
         unit = k;
         renderChart();
       });
       return btn;
     }));
 
-    // Build SVG diverging bar + cumulative polyline
+    // Build SVG diverging bar + cumulative polyline + bottom Market Dominance Ribbon
     const W = 740;
-    const H = 224;
+    const hasDomTrack = domInfo.points.length === points.length;
+    const H = hasDomTrack ? 256 : 224;
     const padL = 18;
     const padR = 18;
-    const padT = 20;
-    const padB = 34;
+    const padT = 18;
+    const domTrackH = hasDomTrack ? 22 : 0;
+    const domGap = hasDomTrack ? 10 : 0;
+    const padB = 34 + domTrackH + domGap;
     const plotH = H - padT - padB;
     const midY = padT + plotH / 2;
     const halfH = plotH / 2 - 6;
+    const domY = padT + plotH + domGap;
     const slotW = (W - padL - padR) / points.length;
     const barW = Math.max(10, Math.min(24, slotW - 8));
 
@@ -1145,10 +1360,68 @@ function brokerCalendarSection(cal) {
       viewBox: `0 0 ${W} ${H}`,
       class: 'cal-chart-svg',
       role: 'img',
-      'aria-label': `Grafik net flow ${selectedBroker === 'ALL' ? 'agregat' : selectedBroker} untuk ${points.length} sesi dalam satuan ${unit === 'lot' ? 'lot' : 'rupiah'}`,
+      'aria-label': `Grafik net flow ${selectedBroker === 'ALL' ? 'agregat' : selectedBroker === 'MARKET_FOREIGN' ? 'Asing pasar' : selectedBroker} beserta pita dominasi FOREIGN, DOMESTIC, NETRAL untuk ${points.length} sesi`,
     });
 
     svg.append(svgEl('line', { x1: padL, y1: midY, x2: W - padR, y2: midY, stroke: 'var(--color-border)', 'stroke-width': 1 }));
+
+    const domPalette = {
+      FOREIGN: { fill: 'var(--dom-foreign-bg)', stroke: 'var(--dom-foreign)', ink: 'var(--dom-foreign-ink)' },
+      DOMESTIC: { fill: 'var(--dom-domestic-bg)', stroke: 'var(--dom-domestic)', ink: 'var(--dom-domestic-ink)' },
+      NETRAL: { fill: 'var(--dom-netral-bg)', stroke: 'var(--dom-netral)', ink: 'var(--dom-netral-ink)' },
+      UNAVAILABLE: { fill: 'transparent', stroke: 'var(--color-border)', ink: 'var(--color-muted-foreground)' },
+    };
+
+    if (hasDomTrack) {
+      svg.append(svgEl('line', {
+        x1: padL,
+        y1: domY - Math.round(domGap / 2),
+        x2: W - padR,
+        y2: domY - Math.round(domGap / 2),
+        stroke: 'var(--color-border)',
+        'stroke-width': 1,
+        opacity: '0.45',
+      }));
+      domInfo.spans.forEach((sp) => {
+        const sx = padL + sp.startIdx * slotW + 1;
+        const sw = Math.max(4, sp.count * slotW - 2);
+        const pal = domPalette[sp.regime] || domPalette.UNAVAILABLE;
+        const rect = svgEl('rect', {
+          x: sx.toFixed(1),
+          y: domY,
+          width: sw.toFixed(1),
+          height: domTrackH,
+          rx: 4,
+          fill: pal.fill,
+          stroke: pal.stroke,
+          'stroke-width': 1,
+          'stroke-dasharray': sp.regime === 'UNAVAILABLE' ? '3 2' : null,
+        });
+        svg.append(rect);
+        let txtLabel = '';
+        if (sp.regime === 'UNAVAILABLE') {
+          txtLabel = sw >= 20 ? '—' : '';
+        } else if (sw >= 56) {
+          txtLabel = sp.regime;
+        } else if (sw >= 28) {
+          txtLabel = sp.regime === 'FOREIGN' ? 'FOR' : sp.regime === 'DOMESTIC' ? 'DOM' : 'NET';
+        } else if (sw >= 14) {
+          txtLabel = sp.regime[0];
+        }
+        if (txtLabel) {
+          const tEl = svgEl('text', {
+            x: (sx + sw / 2).toFixed(1),
+            y: domY + domTrackH / 2 + 3.5,
+            'text-anchor': 'middle',
+            'font-size': 10,
+            fill: pal.ink,
+            class: 'cal-dom-label',
+          });
+          tEl.textContent = txtLabel;
+          svg.append(tEl);
+        }
+      });
+    }
 
     const cumCoords = [];
     const hitGroups = [];
@@ -1157,19 +1430,21 @@ function brokerCalendarSection(cal) {
       const cx = padL + idx * slotW + slotW / 2;
       const x = cx - barW / 2;
       const isSelected = idx === activeIdx;
+      const domPt = domInfo.points[idx];
+      const domSummaryTxt = domPt ? ` · Dominasi ${domPt.regime}${domPt.netSharePct != null ? ` (${domPt.netSharePct > 0 ? '+' : ''}${domPt.netSharePct.toFixed(1)}%)` : ''}` : '';
 
       const g = svgEl('g', {
         class: 'cal-bar-hit',
         tabindex: '0',
         role: 'button',
-        'aria-label': p.missing ? `${p.date} UNAVAILABLE` : `${p.date} Neto ${formatMetric(p.value)}`,
+        'aria-label': (p.missing ? `${p.date} UNAVAILABLE` : `${p.date} Neto ${formatMetric(p.value)}`) + domSummaryTxt,
       });
 
       const hl = svgEl('rect', {
-        x: x - 2,
+        x: Math.min(x - 2, padL + idx * slotW),
         y: padT,
-        width: barW + 4,
-        height: plotH,
+        width: Math.max(barW + 4, slotW),
+        height: plotH + domGap + domTrackH,
         rx: 3,
         fill: 'var(--color-foreground)',
         opacity: isSelected ? '0.09' : '0',
@@ -1200,7 +1475,7 @@ function brokerCalendarSection(cal) {
       if (idx === 0 || idx === Math.floor(points.length / 2) || idx === points.length - 1) {
         const txt = svgEl('text', {
           x: cx,
-          y: H - 10,
+          y: H - 8,
           'text-anchor': idx === 0 ? 'start' : idx === points.length - 1 ? 'end' : 'middle',
           'font-size': 12,
           fill: 'var(--color-muted-foreground)',
@@ -1265,12 +1540,14 @@ function brokerCalendarSection(cal) {
     scroll.setAttribute('aria-label', 'Tabel audit kalender flow broker harian');
 
     const table = el('table', null, 'calendar');
-    table.append(el('caption', `Audit net ${unit === 'lot' ? 'lot' : 'value (Rp)'} harian per broker — BUY berarti net beli broker, bukan rekomendasi beli`));
+    table.append(el('caption', rawBrokers.length
+      ? `Audit net ${unit === 'lot' ? 'lot' : 'value (Rp)'} harian per broker & dominasi pasar — BUY berarti net beli broker, bukan rekomendasi beli`
+      : 'Audit harian dominasi arus Asing vs Domestik (Rp)'));
     const head = table.createTHead().insertRow();
-    ['Tanggal', ...rawBrokers].forEach((name, idx) => {
+    ['Tanggal', 'Dominasi', 'Asing Net', ...rawBrokers].forEach((name, idx) => {
       const th = el('th');
       th.scope = 'col';
-      if (idx === 0) {
+      if (idx <= 2) {
         th.textContent = name;
       } else {
         const bm = getBrokerMeta(name);
@@ -1283,12 +1560,33 @@ function brokerCalendarSection(cal) {
       }
       head.append(th);
     });
+    const domByDate = new Map(domInfo.points.map((x) => [x.date, x]));
     const body = table.createTBody();
     for (const d of sortDesc(rawDates)) {
       const tr = body.insertRow();
       const rh = el('th', d);
       rh.scope = 'row';
       tr.append(rh);
+
+      const dpt = domByDate.get(d);
+      const tdDom = tr.insertCell();
+      if (!dpt || dpt.missing) {
+        tdDom.textContent = 'UNAVAILABLE';
+        tdDom.className = 'desk-muted';
+      } else {
+        tdDom.append(el('span', dpt.regime, `dom-pill ${domBadgeClass(dpt.regime)}`));
+      }
+
+      const tdFor = tr.insertCell();
+      if (!dpt || dpt.foreignNet == null) {
+        tdFor.textContent = '—';
+        tdFor.className = 'desk-muted';
+      } else {
+        const pctTxt = dpt.netSharePct == null ? '' : ` (${dpt.netSharePct > 0 ? '+' : ''}${dpt.netSharePct.toFixed(1)}%)`;
+        tdFor.textContent = `${fmtIDR(dpt.foreignNet)}${pctTxt}`;
+        tdFor.className = dpt.foreignNet > 0 ? 'positive' : dpt.foreignNet < 0 ? 'negative' : 'desk-muted';
+      }
+
       for (const b of rawBrokers) {
         const td = tr.insertCell();
         const r = matrix.get(d)?.get(b);
@@ -1323,16 +1621,19 @@ function brokerCalendarSection(cal) {
     auditBtn.textContent = auditOpen ? 'Tutup Tabel Audit' : 'Lihat Tabel Audit';
     auditWrap.hidden = !auditOpen;
     if (auditOpen) {
-      const { matrix } = buildCalendarSeries(cal, selectedBroker, unit);
+      const { matrix } = selectedBroker === 'MARKET_FOREIGN'
+        ? buildMarketForeignSeries()
+        : buildCalendarSeries(cal, selectedBroker, unit);
       renderAuditTable(matrix);
     }
   });
 
   renderChart();
   return panel(
-    'Kalender flow broker',
-    { tag: 'FAKTA', hint: `${rawDates.length} sesi × ${rawBrokers.length} broker` },
+    'Kalender flow broker & dominasi pasar',
+    { tag: 'FAKTA', hint: rawBrokers.length ? `${rawDates.length} sesi × ${rawBrokers.length} broker` : `${rawDates.length} sesi · Asing vs Domestik` },
     controls,
+    domSummaryBar,
     legend,
     chartWrap,
     inspector,
@@ -1966,6 +2267,7 @@ function initDecisionPage() {
   let activeTicker = null;
   let totalTickers = 0;
   let layer2Payload = null;
+  let brokerPnlPayload = null;
   const bandarIntelByTicker = new Map();
 
   const setQuadOpen = (open) => {
@@ -2006,7 +2308,715 @@ function initDecisionPage() {
     reportEl.hidden = busy;
   }
 
-  function renderDecision(d) {
+function candlestickBrokerChartSection(ticker, bundle, cal) {
+  const candles = Array.isArray(bundle?.candles) ? bundle.candles : [];
+  if (!candles.length) return null;
+
+  const meta = bundle.meta || {};
+  const bSeries = bundle.brokerSeries || { observedIndices: [], brokers: [] };
+  const availBrokers = bSeries.brokers || [];
+  const OVERLAY_COLORS = ['#38bdf8', '#a855f7', '#f59e0b', '#22c55e', '#fb7185', '#e879f9'];
+
+  let timeframe = candles.length >= 30 ? '3M' : '1M';
+  let activeBrokers = availBrokers.slice(0, 3).map((b) => b.code);
+  let hiddenBrokers = new Set();
+  let combineMode = false;
+  let activeIdx = null;
+  let liveExtendedCandles = null;
+  let liveLoading = false;
+
+  const metaRow = el('div', null, 'cbf-meta-row');
+  const pillsWrap = el('div', null, 'cbf-pills');
+  if (meta.divYieldPct != null) {
+    const p = el('span', null, 'cbf-meta-pill');
+    p.append(el('span', 'DIV. YIELD', 'desk-muted'), el('strong', `${meta.divYieldPct.toFixed(2).replace('.', ',')}%`));
+    pillsWrap.append(p);
+  }
+  if (meta.grup) {
+    const p = el('span', null, 'cbf-meta-pill');
+    const aliasCnt = Array.isArray(meta.grupAliases) && meta.grupAliases.length > 1 ? ` +${meta.grupAliases.length - 1}` : '';
+    p.append(el('span', 'GRUP', 'desk-muted'), el('strong', `${meta.grup}${aliasCnt}`));
+    if (aliasCnt) p.title = meta.grupAliases.join(' · ');
+    pillsWrap.append(p);
+  }
+
+  const tfSeg = el('div', null, 'cal-seg');
+  tfSeg.setAttribute('role', 'group');
+  tfSeg.setAttribute('aria-label', 'Rentang waktu chart');
+
+  const ctrlGroup = el('div', null, 'cbf-controls');
+  metaRow.append(pillsWrap, tfSeg, ctrlGroup);
+
+  const grid = el('div', null, 'cbf-grid');
+  const mainCol = el('div');
+  const chartWrap = el('div', null, 'cal-chart-wrap');
+  const readoutBar = el('div', null, 'cbf-readout');
+  readoutBar.setAttribute('role', 'status');
+  mainCol.append(chartWrap, readoutBar);
+
+  const sideCol = el('div', null, 'cbf-side');
+  grid.append(mainCol, sideCol);
+
+  const getCurrentCandles = () => {
+    if ((timeframe === '6M' || timeframe === '1Y') && Array.isArray(liveExtendedCandles) && liveExtendedCandles.length) {
+      return liveExtendedCandles;
+    }
+    return candles;
+  };
+
+  const renderAll = () => {
+    const allCandles = getCurrentCandles();
+    const limit = timeframe === '1M' ? 21 : timeframe === '3M' ? 66 : timeframe === '6M' ? 130 : 250;
+    const model = buildCandleChartModel(allCandles, limit);
+    const bars = model.bars;
+    if (!bars.length) return;
+    if (activeIdx == null || activeIdx >= bars.length) activeIdx = bars.length - 1;
+
+    // Timeframe buttons (1M/3M offline instant; 6M/1Y via /api/mcp get_daily_prices)
+    tfSeg.replaceChildren(...[
+      ['1M', '1M'],
+      ['3M', '3M'],
+      ['6M', '6M Live'],
+      ['1Y', '1Y Live'],
+    ].map(([tf, lbl]) => {
+      const btn = el('button', liveLoading && timeframe === tf ? `${lbl}…` : lbl);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(timeframe === tf));
+      btn.addEventListener('click', async () => {
+        timeframe = tf;
+        activeIdx = null;
+        if ((tf === '6M' || tf === '1Y') && !liveExtendedCandles) {
+          liveLoading = true;
+          renderAll();
+          try {
+            const resp = await fetch('api/mcp', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ tool: 'get_daily_prices', args: { symbol: ticker, limit: 250 } }),
+            });
+            const j = await resp.json().catch(() => null);
+            const rawList = Array.isArray(j?.data) ? j.data : Array.isArray(j?.result?.data) ? j.result.data : [];
+            if (rawList.length) {
+              const sorted = [...rawList].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+              liveExtendedCandles = sorted.filter((r) => r.date && r.open > 0 && r.high > 0 && r.low > 0 && r.close > 0).map((r) => {
+                const tv = r.tradeValue ?? r.value ?? 0;
+                const fn = typeof r.foreignbuy === 'number' && typeof r.foreignsell === 'number' ? r.foreignbuy - r.foreignsell : null;
+                let dom = null;
+                if (fn != null && tv > 0) dom = Math.abs(fn / tv) < 0.05 ? 'N' : fn > 0 ? 'F' : 'D';
+                return [r.date, r.open, r.high, r.low, r.close, r.volume || 0, fn, dom];
+              });
+            }
+          } catch {
+            // Keep local 3M candles cleanly if /api/mcp unavailable offline
+          } finally {
+            liveLoading = false;
+          }
+        }
+        renderAll();
+      });
+      return btn;
+    }));
+
+    // Broker toolbar: Top 5, Unlocked Owner, Unlocked + Gabungkan, + Add Broker, Clear
+    const top5Btn = el('button', 'Top 5', 'quick-chip');
+    top5Btn.type = 'button';
+    top5Btn.addEventListener('click', () => {
+      activeBrokers = availBrokers.slice(0, 5).map((b) => b.code);
+      hiddenBrokers.clear();
+      renderAll();
+    });
+
+    const ownerBtn = el('button', `🔓 Owner${meta.ownerBrokers?.length ? ` (${meta.ownerBrokers[0]})` : ''}`, 'quick-chip');
+    ownerBtn.type = 'button';
+    ownerBtn.title = meta.ownerBrokers?.length ? `Anchor/Leader 21D: ${meta.ownerBrokers.join(', ')}` : 'Anchor broker belum teridentifikasi';
+    ownerBtn.disabled = !(meta.ownerBrokers?.length);
+    ownerBtn.addEventListener('click', () => {
+      const valid = (meta.ownerBrokers || []).filter((c) => availBrokers.some((b) => b.code === c));
+      if (valid.length) {
+        activeBrokers = valid;
+        hiddenBrokers.clear();
+        renderAll();
+      }
+    });
+
+    const combineBtn = el('button', '🔓 + Gabungkan', 'quick-chip');
+    combineBtn.type = 'button';
+    combineBtn.setAttribute('aria-pressed', String(combineMode));
+    combineBtn.title = 'Gabungkan seluruh broker aktif menjadi 1 garis komposit kumulatif';
+    combineBtn.addEventListener('click', () => {
+      combineMode = !combineMode;
+      renderAll();
+    });
+
+    const addSel = el('select');
+    addSel.setAttribute('aria-label', 'Tambah broker ke overlay chart');
+    addSel.style.cssText = 'padding:4px 8px;border-radius:4px;border:1px solid var(--color-border);background:var(--color-card);color:var(--color-foreground);font-size:0.75rem';
+    addSel.append(el('option', '+ Add Broker', null));
+    for (const b of availBrokers) {
+      if (!activeBrokers.includes(b.code)) {
+        const bm = getBrokerMeta(b.code);
+        addSel.append(new Option(`${b.code} (${bm.categoryLabel})`, b.code));
+      }
+    }
+    addSel.addEventListener('change', () => {
+      if (addSel.value && !activeBrokers.includes(addSel.value)) {
+        activeBrokers.push(addSel.value);
+        hiddenBrokers.delete(addSel.value);
+        renderAll();
+      }
+    });
+
+    const clearBtn = el('button', 'Clear', 'quick-chip');
+    clearBtn.type = 'button';
+    clearBtn.addEventListener('click', () => {
+      activeBrokers = [];
+      combineMode = false;
+      renderAll();
+    });
+    ctrlGroup.replaceChildren(top5Btn, ownerBtn, combineBtn, addSel, clearBtn);
+
+    // SVG Layout: OHLC Candles + Stepped Broker Overlay + Volume + Bottom Dominance Ribbon
+    const W = 760;
+    const H = 344;
+    const padL = 14;
+    const padR = 54;
+    const priceTop = 16;
+    const priceH = 196;
+    const volTop = 224;
+    const volH = 52;
+    const domTop = 286;
+    const domH = 22;
+    const plotW = W - padL - padR;
+    const slotW = plotW / bars.length;
+    const candleW = Math.max(2, Math.min(11, slotW * 0.66));
+
+    const pPad = Math.max(1, (model.maxPrice - model.minPrice) * 0.08);
+    const pLo = Math.max(0, model.minPrice - pPad);
+    const pHi = model.maxPrice + pPad;
+    const yPrice = (v) => priceTop + (1 - (v - pLo) / Math.max(1, pHi - pLo)) * priceH;
+
+    const visibleCodes = activeBrokers.filter((c) => !hiddenBrokers.has(c));
+    const overlays = timeframe === '1M' || timeframe === '3M'
+      ? buildCompositeOverlay(bars, candles.length, bSeries, visibleCodes, combineMode)
+      : [];
+
+    const svg = svgEl('svg', {
+      viewBox: `0 0 ${W} ${H}`,
+      class: 'cal-chart-svg',
+      role: 'img',
+      'aria-label': `Candlestick ${ticker} ${timeframe} dengan volume dan pita dominasi FOREIGN, DOMESTIC, NETRAL`,
+    });
+
+    // Horizontal price grid + right Y-axis labels
+    for (let t = 0; t <= 4; t += 1) {
+      const pv = pLo + ((pHi - pLo) * t) / 4;
+      const y = yPrice(pv);
+      svg.append(svgEl('line', { x1: padL, y1: y.toFixed(1), x2: W - padR, y2: y.toFixed(1), stroke: 'var(--color-border)', 'stroke-width': 0.7, opacity: '0.45' }));
+      const lbl = svgEl('text', { x: W - padR + 5, y: (y + 3).toFixed(1), 'font-size': 10, fill: 'var(--color-muted-foreground)' });
+      lbl.textContent = Math.round(pv).toLocaleString('id-ID');
+      svg.append(lbl);
+    }
+
+    // Bottom Dominance Ribbon (aligned slot-for-slot with bars!)
+    const domPalette = {
+      FOREIGN: { fill: 'var(--dom-foreign-bg)', stroke: 'var(--dom-foreign)', ink: 'var(--dom-foreign-ink)' },
+      DOMESTIC: { fill: 'var(--dom-domestic-bg)', stroke: 'var(--dom-domestic)', ink: 'var(--dom-domestic-ink)' },
+      NETRAL: { fill: 'var(--dom-netral-bg)', stroke: 'var(--dom-netral)', ink: 'var(--dom-netral-ink)' },
+      UNAVAILABLE: { fill: 'transparent', stroke: 'var(--color-border)', ink: 'var(--color-muted-foreground)' },
+    };
+    model.domSpans.forEach((sp) => {
+      const sx = padL + sp.startIdx * slotW + 0.5;
+      const sw = Math.max(3, sp.count * slotW - 1);
+      const pal = domPalette[sp.regime] || domPalette.UNAVAILABLE;
+      svg.append(svgEl('rect', {
+        x: sx.toFixed(1),
+        y: domTop,
+        width: sw.toFixed(1),
+        height: domH,
+        rx: 3,
+        fill: pal.fill,
+        stroke: pal.stroke,
+        'stroke-width': 0.9,
+        'stroke-dasharray': sp.regime === 'UNAVAILABLE' ? '3 2' : null,
+      }));
+      const txt = sp.regime === 'UNAVAILABLE' ? (sw >= 22 ? '—' : '') : sw >= 56 ? sp.regime : sw >= 28 ? (sp.regime === 'FOREIGN' ? 'FOR' : sp.regime === 'DOMESTIC' ? 'DOM' : 'NET') : sw >= 14 ? sp.regime[0] : '';
+      if (txt) {
+        const te = svgEl('text', { x: (sx + sw / 2).toFixed(1), y: domTop + 14.5, 'text-anchor': 'middle', 'font-size': 9.5, fill: pal.ink, class: 'cal-dom-label' });
+        te.textContent = txt;
+        svg.append(te);
+      }
+    });
+
+    // Hit slots + Candles + Volume
+    const hits = [];
+    const updateReadout = (idx) => {
+      const b = bars[idx] || bars[bars.length - 1];
+      if (!b) return;
+      const badgeCls = b.regime === 'FOREIGN' ? 'foreign' : b.regime === 'DOMESTIC' ? 'domestic' : b.regime === 'NETRAL' ? 'netral' : 'unavailable';
+      const nodes = [
+        el('strong', b.date),
+        el('span', b.regime, `dom-pill ${badgeCls}`),
+        document.createTextNode(`O ${fmtPrice(b.open)} · H ${fmtPrice(b.high)} · L ${fmtPrice(b.low)} · C `),
+        el('strong', fmtPrice(b.close), b.close >= b.open ? 'positive' : 'negative'),
+        el('span', `· Vol ${(b.volume / 1e6).toFixed(1)}jt`, 'desk-muted'),
+      ];
+      if (b.foreignNet != null) {
+        nodes.push(document.createTextNode(' · Asing: '), el('strong', fmtIDR(b.foreignNet), b.foreignNet >= 0 ? 'positive' : 'negative'));
+      }
+      if (overlays.length) {
+        for (const ov of overlays) {
+          const match = [...ov.pts].reverse().find((p) => p.idx <= b.idx);
+          if (match) nodes.push(el('span', `· ${ov.code}: ${fmtIDR(match.cum)}`, 'desk-muted'));
+        }
+      }
+      readoutBar.replaceChildren(...nodes);
+    };
+
+    bars.forEach((b, idx) => {
+      const cx = padL + idx * slotW + slotW / 2;
+      const up = b.close >= b.open;
+      const col = up ? 'var(--flow-buy)' : 'var(--flow-sell)';
+
+      const g = svgEl('g', { class: 'cal-bar-hit', tabindex: '0', role: 'button', 'aria-label': `${b.date} Close ${b.close} Dominasi ${b.regime}` });
+      const hl = svgEl('rect', {
+        x: (padL + idx * slotW).toFixed(1),
+        y: priceTop,
+        width: slotW.toFixed(1),
+        height: domTop + domH - priceTop,
+        fill: 'var(--color-foreground)',
+        opacity: idx === activeIdx ? '0.07' : '0',
+      });
+      g.append(hl);
+
+      // Wick & Body
+      const yh = yPrice(b.high);
+      const yl = yPrice(b.low);
+      const yo = yPrice(b.open);
+      const yc = yPrice(b.close);
+      g.append(svgEl('line', { x1: cx.toFixed(1), y1: yh.toFixed(1), x2: cx.toFixed(1), y2: yl.toFixed(1), stroke: col, 'stroke-width': 1.2 }));
+      g.append(svgEl('rect', {
+        x: (cx - candleW / 2).toFixed(1),
+        y: Math.min(yo, yc).toFixed(1),
+        width: candleW.toFixed(1),
+        height: Math.max(1.8, Math.abs(yc - yo)).toFixed(1),
+        fill: col,
+        rx: 0.8,
+      }));
+
+      // Volume Bar
+      const vh = Math.max(1.5, (b.volume / Math.max(1, model.maxVol)) * volH);
+      g.append(svgEl('rect', {
+        x: (cx - candleW / 2).toFixed(1),
+        y: (volTop + volH - vh).toFixed(1),
+        width: candleW.toFixed(1),
+        height: vh.toFixed(1),
+        fill: col,
+        opacity: '0.45',
+      }));
+
+      if (idx === 0 || idx === Math.floor(bars.length / 2) || idx === bars.length - 1) {
+        const dtTxt = svgEl('text', { x: cx.toFixed(1), y: H - 6, 'text-anchor': idx === 0 ? 'start' : idx === bars.length - 1 ? 'end' : 'middle', 'font-size': 10.5, fill: 'var(--color-muted-foreground)' });
+        dtTxt.textContent = b.date.slice(5);
+        g.append(dtTxt);
+      }
+
+      const activate = () => {
+        activeIdx = idx;
+        hits.forEach((h, j) => h.setAttribute('opacity', j === activeIdx ? '0.07' : '0'));
+        updateReadout(idx);
+      };
+      g.addEventListener('pointerenter', activate);
+      g.addEventListener('click', activate);
+      g.addEventListener('focus', activate);
+      hits.push(hl);
+      svg.append(g);
+    });
+
+    // Stepped Broker Overlay Lines (scaled to min..max of overlays in priceTop..priceTop+priceH)
+    if (overlays.length) {
+      const allCums = overlays.flatMap((o) => o.pts.map((p) => p.cum));
+      const cMin = Math.min(...allCums);
+      const cMax = Math.max(...allCums);
+      const yCum = (v) => (cMax === cMin ? priceTop + priceH / 2 : priceTop + 14 + (1 - (v - cMin) / (cMax - cMin)) * (priceH - 28));
+      overlays.forEach((ov, oIdx) => {
+        if (ov.pts.length < 2) return;
+        const coords = ov.pts.map((pt) => `${(padL + pt.idx * slotW + slotW / 2).toFixed(1)},${yCum(pt.cum).toFixed(1)}`).join(' ');
+        svg.append(svgEl('polyline', {
+          fill: 'none',
+          stroke: ov.isCombined ? '#06b6d4' : OVERLAY_COLORS[oIdx % OVERLAY_COLORS.length],
+          'stroke-width': ov.isCombined ? 2.5 : 1.8,
+          points: coords,
+        }));
+      });
+    }
+
+    chartWrap.replaceChildren(svg);
+    updateReadout(activeIdx);
+
+    // Right Sidebar: NET AKUMULASI, NET DISTRIBUSI, RITEL 20D, FOREIGN 20D, OWNER
+    sideCol.replaceChildren();
+    const renderBrokerList = (title, list) => {
+      const card = el('div', null, 'cbf-side-card');
+      card.append(el('div', title, 'cbf-side-title'));
+      if (!list.length) {
+        card.append(el('span', 'Belum ada broker tercatat.', 'desk-muted'));
+        return card;
+      }
+      for (const b of list) {
+        const isSelected = activeBrokers.includes(b.code);
+        const isHidden = hiddenBrokers.has(b.code);
+        const bm = getBrokerMeta(b.code);
+        const row = el('div', null, `cbf-broker-row${isSelected ? ' is-active' : ''}`);
+        const badge = el('span', null, `brk-pill ${bm.colorClass}`);
+        badge.title = bm.tooltip;
+        const dot = el('i', null, 'brk-dot');
+        dot.setAttribute('aria-hidden', 'true');
+        const suf = b.orig === 'foreign' ? '-F' : b.orig === 'bumn' ? '-G' : '-D';
+        badge.append(dot, document.createTextNode(`${b.code}${suf}`));
+
+        const valEl = el('span', fmtIDR(b.netTotal).replace('Rp ', 'Rp'), b.netTotal >= 0 ? 'positive' : 'negative');
+        valEl.style.marginLeft = 'auto';
+
+        const eyeBtn = el('button', isHidden ? '◌' : '👁', 'cbf-brk-btn');
+        eyeBtn.type = 'button';
+        eyeBtn.title = isSelected ? (isHidden ? 'Tampilkan garis' : 'Sembunyikan garis') : 'Tampilkan di chart';
+        eyeBtn.setAttribute('aria-pressed', String(isSelected && !isHidden));
+        eyeBtn.addEventListener('click', () => {
+          if (!activeBrokers.includes(b.code)) {
+            activeBrokers.push(b.code);
+            hiddenBrokers.delete(b.code);
+          } else if (hiddenBrokers.has(b.code)) {
+            hiddenBrokers.delete(b.code);
+          } else {
+            hiddenBrokers.add(b.code);
+          }
+          renderAll();
+        });
+
+        row.append(badge, valEl, eyeBtn);
+        if (isSelected) {
+          const rmBtn = el('button', '×', 'cbf-brk-btn');
+          rmBtn.type = 'button';
+          rmBtn.title = 'Hapus dari overlay';
+          rmBtn.addEventListener('click', () => {
+            activeBrokers = activeBrokers.filter((c) => c !== b.code);
+            hiddenBrokers.delete(b.code);
+            renderAll();
+          });
+          row.append(rmBtn);
+        }
+        card.append(row);
+      }
+      return card;
+    };
+
+    const accList = availBrokers.filter((b) => b.netTotal > 0).slice(0, 4);
+    const distList = [...availBrokers].filter((b) => b.netTotal < 0).sort((a, b) => a.netTotal - b.netTotal).slice(0, 4);
+    sideCol.append(renderBrokerList('NET AKUMULASI', accList), renderBrokerList('NET DISTRIBUSI', distList));
+
+    // Mini 20D Flow Histograms: RITEL/DOMESTIK & FOREIGN
+    const tail20 = candles.slice(-20);
+    const fVals = tail20.map((c) => (typeof c[6] === 'number' ? c[6] : null));
+    const dVals = fVals.map((v) => (v == null ? null : -v));
+    const renderMiniCard = (lbl, vals, colorPos, colorNeg) => {
+      const valid = vals.filter((v) => v != null);
+      const tot = valid.reduce((a, b) => a + b, 0);
+      const card = el('div', null, 'cbf-side-card');
+      const hd = el('div', null, 'cbf-side-title');
+      hd.append(el('span', `${lbl} (${valid.length}D)`), el('strong', valid.length ? fmtIDR(tot) : '—', tot >= 0 ? 'positive' : 'negative'));
+      card.append(hd);
+      if (valid.length) {
+        const mw = 220;
+        const mh = 42;
+        const maxA = Math.max(1, ...valid.map((v) => Math.abs(v)));
+        const sl = mw / vals.length;
+        const mSvg = svgEl('svg', { viewBox: `0 0 ${mw} ${mh}`, class: 'cbf-mini-svg', role: 'img', 'aria-label': `Aliran harian ${lbl}` });
+        mSvg.append(svgEl('line', { x1: 0, y1: mh / 2, x2: mw, y2: mh / 2, stroke: 'var(--color-border)', 'stroke-width': 0.8 }));
+        vals.forEach((v, i) => {
+          if (v == null) return;
+          const bh = Math.max(2, (Math.abs(v) / maxA) * (mh / 2 - 2));
+          mSvg.append(svgEl('rect', { x: (i * sl + 1).toFixed(1), y: (v >= 0 ? mh / 2 - bh : mh / 2).toFixed(1), width: Math.max(2, sl - 2).toFixed(1), height: bh.toFixed(1), rx: 1, fill: v >= 0 ? colorPos : colorNeg }));
+        });
+        card.append(mSvg);
+      }
+      return card;
+    };
+    sideCol.append(
+      renderMiniCard('DOMESTIK / RITEL', dVals, 'var(--flow-buy)', 'var(--flow-sell)'),
+      renderMiniCard('FOREIGN', fVals, 'var(--dom-foreign)', 'var(--brk-foreign)'),
+    );
+
+    const owCard = el('div', null, 'cbf-side-card');
+    owCard.append(el('div', 'OWNER / ANCHOR 21D', 'cbf-side-title'));
+    owCard.append(el('p', meta.ownerBrokers?.length ? `Anchor terpantau: ${meta.ownerBrokers.join(', ')} (klik 🔓 Owner untuk plot di chart).` : 'Belum ada anchor terkonfirmasi 21D; data KSEI >=5% bersifat opsional.', 'desk-muted'));
+    sideCol.append(owCard);
+  };
+
+  renderAll();
+  return panel('Chart & Broker Flow', { tag: 'UNLOCKED', hint: `${candles.length} sesi OHLCV · Candlestick + Broker Overlay + Dominasi Bawah` }, metaRow, grid);
+}
+
+function brokerPnlSection(ticker, bundle) {
+  const pnl = bundle?.pnl;
+  const winKeys = Object.keys(pnl?.windows || {});
+  if (!winKeys.length) return null;
+
+  let activeWin = winKeys.includes('5D') ? '5D' : winKeys[0];
+  let originFilter = 'ALL';
+  let subTab = 'leaderboard'; // 'leaderboard' | 'active' | 'bubble'
+  let aiText = '';
+
+  const controls = el('div', null, 'cal-controls');
+  const winSeg = el('div', null, 'cal-seg');
+  const origSeg = el('div', null, 'cal-seg');
+  const tabSeg = el('div', null, 'cal-seg');
+  const aiBtn = el('button', 'Analisa AI Broker P/L', 'memo-copy-btn');
+  aiBtn.type = 'button';
+  controls.append(winSeg, origSeg, tabSeg, aiBtn);
+
+  const bodyHost = el('div');
+  const aiHost = el('div');
+
+  const renderPnl = () => {
+    winSeg.replaceChildren(...winKeys.map((wk) => {
+      const btn = el('button', wk);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(activeWin === wk));
+      btn.addEventListener('click', () => { activeWin = wk; renderPnl(); });
+      return btn;
+    }));
+    origSeg.replaceChildren(...[['ALL', 'Semua'], ['FOREIGN', 'Asing'], ['DOMESTIC', 'Lokal/BUMN']].map(([k, lbl]) => {
+      const btn = el('button', lbl);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(originFilter === k));
+      btn.addEventListener('click', () => { originFilter = k; renderPnl(); });
+      return btn;
+    }));
+    tabSeg.replaceChildren(...[['leaderboard', 'P/L Leaderboard'], ['active', 'ActiveBroker'], ['bubble', 'Bubble Chart']].map(([k, lbl]) => {
+      const btn = el('button', lbl);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(subTab === k));
+      btn.addEventListener('click', () => { subTab = k; renderPnl(); });
+      return btn;
+    }));
+
+    const wObj = pnl.windows[activeWin];
+    const { profit, loss, active } = filterPnlRows(wObj, originFilter);
+    const metaNote = el('p', `Jendela ${wObj.sessions} sesi (${wObj.startDate || '—'} s.d ${wObj.endDate || '—'}) · Close ${fmtPrice(pnl.lastClose)} · ${wObj.brokerCount} broker tercatat.`, 'desk-muted');
+
+    if (subTab === 'leaderboard') {
+      const makeTable = (rows, title, emptyMsg) => {
+        const box = el('div', null, 'cbf-side-card');
+        box.append(el('h3', title, 'cbf-side-title'));
+        if (!rows.length) {
+          box.append(el('p', emptyMsg, 'desk-muted'));
+          return box;
+        }
+        const wrap = el('div', null, 'calendar-scroll');
+        const tbl = el('table', null, 'calendar');
+        const hd = tbl.createTHead().insertRow();
+        for (const h of ['Broker', 'Net Lot', 'Avg Beli/Jual', 'Realized P/L', 'Floating P/L', 'Total P/L']) {
+          const th = el('th', h);
+          th.scope = 'col';
+          hd.append(th);
+        }
+        const tb = tbl.createTBody();
+        for (const r of rows) {
+          const tr = tb.insertRow();
+          const bm = getBrokerMeta(r.code);
+          const td0 = tr.insertCell();
+          const pill = el('span', null, `brk-pill ${bm.colorClass}`);
+          pill.title = bm.tooltip;
+          const dot = el('i', null, 'brk-dot');
+          dot.setAttribute('aria-hidden', 'true');
+          pill.append(dot, document.createTextNode(r.code));
+          td0.append(pill);
+          tr.insertCell().textContent = fmtLot(r.netLot);
+          tr.insertCell().textContent = `${fmtPrice(r.avgBuy)} / ${fmtPrice(r.avgSell)}`;
+          const tdR = tr.insertCell();
+          tdR.textContent = r.realizedPnl == null ? '—' : fmtIDR(r.realizedPnl);
+          tdR.className = (r.realizedPnl ?? 0) > 0 ? 'positive' : (r.realizedPnl ?? 0) < 0 ? 'negative' : 'desk-muted';
+          const tdF = tr.insertCell();
+          tdF.textContent = r.floatingPnl == null ? '—' : fmtIDR(r.floatingPnl);
+          tdF.className = (r.floatingPnl ?? 0) > 0 ? 'positive' : (r.floatingPnl ?? 0) < 0 ? 'negative' : 'desk-muted';
+          const tdT = tr.insertCell();
+          tdT.textContent = r.totalPnl == null ? '—' : fmtIDR(r.totalPnl);
+          tdT.className = (r.totalPnl ?? 0) > 0 ? 'positive' : (r.totalPnl ?? 0) < 0 ? 'negative' : 'desk-muted';
+        }
+        wrap.append(tbl);
+        box.append(wrap);
+        return box;
+      };
+      const split = el('div', null, 'pnl-split');
+      split.append(
+        makeTable(profit, 'Top P/L Untung (Realized + Floating)', 'Tidak ada broker profit pada filter ini.'),
+        makeTable(loss, 'Top P/L Rugi (Realized + Floating)', 'Tidak ada broker rugi pada filter ini.'),
+      );
+      bodyHost.replaceChildren(metaNote, split);
+    } else if (subTab === 'active') {
+      const wrap = el('div', null, 'calendar-scroll');
+      const tbl = el('table', null, 'calendar');
+      const hd = tbl.createTHead().insertRow();
+      for (const h of ['Broker', 'Gross Turnover', 'Net Value', 'Kemurnian', 'Jarak Harga vs Cost', 'Total P/L']) {
+        const th = el('th', h);
+        th.scope = 'col';
+        hd.append(th);
+      }
+      const tb = tbl.createTBody();
+      for (const r of active) {
+        const tr = tb.insertRow();
+        const bm = getBrokerMeta(r.code);
+        const td0 = tr.insertCell();
+        const pill = el('span', null, `brk-pill ${bm.colorClass}`);
+        pill.title = bm.tooltip;
+        const dot = el('i', null, 'brk-dot');
+        dot.setAttribute('aria-hidden', 'true');
+        pill.append(dot, document.createTextNode(`${r.code} (${bm.categoryLabel})`));
+        td0.append(pill);
+        tr.insertCell().textContent = fmtIDR(r.grossVal);
+        const tdN = tr.insertCell();
+        tdN.textContent = fmtIDR(r.netVal);
+        tdN.className = r.netVal >= 0 ? 'positive' : 'negative';
+        tr.insertCell().textContent = r.purityPct != null ? `${r.purityPct}%` : '—';
+        tr.insertCell().textContent = r.distFromCostPct != null ? `${r.distFromCostPct > 0 ? '+' : ''}${r.distFromCostPct}%` : '—';
+        const tdP = tr.insertCell();
+        tdP.textContent = r.totalPnl == null ? '—' : fmtIDR(r.totalPnl);
+        tdP.className = (r.totalPnl ?? 0) > 0 ? 'positive' : (r.totalPnl ?? 0) < 0 ? 'negative' : 'desk-muted';
+      }
+      wrap.append(tbl);
+      bodyHost.replaceChildren(metaNote, wrap);
+    } else {
+      // SVG Bubble Chart: X = distFromCostPct, Y = netVal, Size = grossVal
+      const pts = active.filter((r) => typeof r.distFromCostPct === 'number' && typeof r.netVal === 'number');
+      if (!pts.length) {
+        bodyHost.replaceChildren(metaNote, el('p', 'Data posisi cost vs harga belum cukup untuk Bubble Chart.', 'desk-muted'));
+        return;
+      }
+      const W = 720;
+      const H = 280;
+      const padL = 56;
+      const padR = 32;
+      const padT = 26;
+      const padB = 38;
+      const xVals = pts.map((p) => p.distFromCostPct);
+      const rawMinX = Math.min(0, ...xVals);
+      const rawMaxX = Math.max(0, ...xVals);
+      const spanX = Math.max(1.5, rawMaxX - rawMinX);
+      const padX = Math.max(0.6, spanX * 0.16);
+      const minX = rawMinX - padX;
+      const maxX = rawMaxX + padX;
+      const maxAbsY = Math.max(1, ...pts.map((p) => Math.abs(p.netVal)));
+      const maxG = Math.max(1, ...pts.map((p) => p.grossVal || 1));
+      const xOf = (v) => padL + ((v - minX) / Math.max(0.1, maxX - minX)) * (W - padL - padR);
+      const midY = padT + (H - padT - padB) / 2;
+      const yOf = (v) => midY - (v / maxAbsY) * ((H - padT - padB) / 2 - 18);
+
+      const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'pnl-bubble-svg', role: 'img', 'aria-label': `Bubble chart broker ${ticker}` });
+      svg.append(
+        svgEl('line', { x1: padL, y1: midY, x2: W - padR, y2: midY, stroke: 'var(--color-border)', 'stroke-dasharray': '4 3' }),
+        svgEl('line', { x1: xOf(0).toFixed(1), y1: padT, x2: xOf(0).toFixed(1), y2: H - padB, stroke: 'var(--color-border)', 'stroke-dasharray': '4 3' }),
+      );
+      const xTitle = svgEl('text', { x: W / 2, y: H - 8, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--color-muted-foreground)' });
+      xTitle.textContent = `Jarak Harga Close vs Avg Cost Broker (${minX.toFixed(1)}% s.d ${maxX.toFixed(1)}%) — Kiri = Underwater · Kanan = Profit`;
+      svg.append(xTitle);
+
+      // Render circles first, then crisp broker labels on top
+      const circleLayer = svgEl('g');
+      const labelLayer = svgEl('g');
+      const placedLabels = [];
+      for (const p of pts) {
+        const cx = xOf(p.distFromCostPct);
+        const cy = yOf(p.netVal);
+        const r = 7 + Math.sqrt((p.grossVal || 1) / maxG) * 16;
+        const fill = p.origin === 'foreign' ? 'var(--brk-foreign)' : p.origin === 'bumn' ? 'var(--brk-bumn)' : 'var(--brk-local)';
+        const cEl = svgEl('circle', { cx: cx.toFixed(1), cy: cy.toFixed(1), r: r.toFixed(1), fill, 'fill-opacity': '0.30', stroke: fill, 'stroke-width': 1.5 });
+        const title = svgEl('title');
+        title.textContent = `${p.code}: Net ${fmtIDR(p.netVal)} · Turnover ${fmtIDR(p.grossVal)} · Jarak Cost ${p.distFromCostPct}%`;
+        cEl.append(title);
+        circleLayer.append(cEl);
+
+        let lx = cx;
+        let ly = cy + 3.5;
+        const offsets = [[0, 3.5], [0, -r - 4], [0, r + 11], [r + 12, 3.5], [-r - 12, 3.5], [r + 10, -r], [-r - 10, r + 9]];
+        for (const [dx, dy] of offsets) {
+          const tx = Math.max(padL + 12, Math.min(W - padR - 12, cx + dx));
+          const ty = Math.max(padT + 10, Math.min(H - padB - 4, cy + dy));
+          const clash = placedLabels.some((o) => Math.abs(o.x - tx) < 24 && Math.abs(o.y - ty) < 12);
+          if (!clash) {
+            lx = tx;
+            ly = ty;
+            break;
+          }
+        }
+        placedLabels.push({ x: lx, y: ly });
+        const lbl = svgEl('text', { x: lx.toFixed(1), y: ly.toFixed(1), 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: 'var(--color-foreground)' });
+        lbl.textContent = p.code;
+        labelLayer.append(lbl);
+      }
+      svg.append(circleLayer, labelLayer);
+      const wrap = el('div', null, 'cal-chart-wrap');
+      wrap.append(svg);
+      bodyHost.replaceChildren(metaNote, wrap);
+    }
+
+    if (aiText) {
+      const box = el('div', null, 'cbf-side-card');
+      box.style.marginTop = '10px';
+      renderAiMarkdown(box, aiText);
+      aiHost.replaceChildren(box);
+    }
+  };
+
+  aiBtn.addEventListener('click', async () => {
+    aiBtn.disabled = true;
+    aiBtn.textContent = 'Menganalisa P/L…';
+    try {
+      const res = await fetch('api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'broker-pnl',
+          ticker,
+          dataAsOf: brokerPnlPayload?.dataAsOf || null,
+          pnl,
+          allowDeterministicFallback: true,
+        }),
+      });
+      const j = await res.json();
+      aiText = j?.analysis || 'Analisa P/L tidak tersedia.';
+      renderPnl();
+    } catch (e) {
+      aiText = `Gagal memuat analisa AI P/L: ${e.message}`;
+      renderPnl();
+    } finally {
+      aiBtn.disabled = false;
+      aiBtn.textContent = 'Analisa AI Broker P/L';
+    }
+  });
+
+  renderPnl();
+  return panel('Broker Transaction & P/L Leaderboard', { tag: 'UNLOCKED', hint: 'Realized P/L · Floating P/L · ActiveBroker · Bubble Chart' }, controls, bodyHost, aiHost);
+}
+
+function bandarmologyGlossarySection() {
+  const det = el('details', null, 'glossary');
+  det.append(el('summary', 'Panduan Bandarmology 101: Pita Dominasi, Ilusi Kode Broker & Anti-Jebakan'));
+  const dl = el('dl');
+  const entries = [
+    ['Dominasi FOREIGN / DOMESTIC / NETRAL', 'Mengukur pihak yang arus bersihnya paling selaras dengan perputaran transaksi harian (ambang ±5% turnover). Dominasi bersifat historis per rentang waktu dan dapat bergeser antar periode.'],
+    ['Foreign Flow Kumulatif × Harga', 'Aktivitas 1 hari terlalu berisik; mode Asing Net (Pasar) mengakumulasi net buy/sell dari waktu ke waktu untuk dibaca bersama grafik harga dan regime dominasi.'],
+    ['Ilusi Kode Broker (-F vs -D)', 'Satu kode broker (mis. AK) hanyalah perantara yang bisa dipakai pihak Foreign dan Domestic sekaligus. Warna Lokal/BUMN/Asing menandai kategori institusi broker, bukan identitas pemilik dana akhir.'],
+    ['Jebakan Mark Up & Mark Down', 'Mark Up = harga ditarik naik di tengah distribusi untuk memancing FOMO; Mark Down = harga ditekan di fase akumulasi untuk memancing cut loss. Semua tetap tunduk pada gerbang Trigger & Stop Loss.'],
+    ['Batas Cakupan Snapshot', 'Snapshot saat ini belum memuat komposisi kepemilikan 9 tipe investor / keterbukaan ≥ 1% OJK maupun penyesuaian corporate action penuh (selain riwayat dividen Layer 2).'],
+  ];
+  for (const [term, desc] of entries) {
+    dl.append(el('dt', term), el('dd', desc));
+  }
+  det.append(dl);
+  return det;
+}
+
+function renderDecision(d) {
     activeTicker = d.ticker;
     const stampDate = $('stamp-date');
     const sideAsof = $('side-asof');
@@ -2068,6 +3078,7 @@ function initDecisionPage() {
 
     const l2Entry = layer2Payload?.byTicker?.[d.ticker] || null;
     const intelItem = bandarIntelByTicker.get(d.ticker) || null;
+    const brokerBundle = brokerPnlPayload?.tickers?.[d.ticker] || null;
     const sources = layer2Payload?.sources || {};
     const boot = l2Entry?.bootstrapStatus;
 
@@ -2075,15 +3086,18 @@ function initDecisionPage() {
       stock,
       confluenceSummarySection(d, intelItem, l2Entry, sources),
       unifiedPriceMapSection(d, intelItem),
+      ...[candlestickBrokerChartSection(d.ticker, brokerBundle, d.calendar)].filter(Boolean),
       flowDecisionSection(d),
       planSection(d, isStale),
       evidenceRiskSection(d),
       layer2ContextSection(d.ticker, l2Entry, sources),
       brokerCalendarSection(d.calendar),
+      ...[brokerPnlSection(d.ticker, brokerBundle)].filter(Boolean),
       fold(campaignsSection(d.campaigns), 'Bandingkan jendela 5 / 10 / 21 / 63 sesi', true),
       deterministicMemoSection(d, intelItem, l2Entry, sources),
       aiAnalystSection(d, isStale, l2Entry, intelItem),
       fold(basisPanel, 'Fakta mentah, estimasi & komponen skor', false),
+      bandarmologyGlossarySection(),
     );
 
     if (isStale) {
@@ -2161,13 +3175,17 @@ function initDecisionPage() {
     };
 
     const intelItem = bandarIntelByTicker.get(ticker) || null;
+    const brokerBundle = brokerPnlPayload?.tickers?.[ticker] || null;
     reportEl.replaceChildren(
       stock,
       confluenceSummarySection(synthDecision, intelItem, l2Entry, sources),
       unifiedPriceMapSection(synthDecision, intelItem),
+      ...[candlestickBrokerChartSection(ticker, brokerBundle, null)].filter(Boolean),
       layer2ContextSection(ticker, l2Entry, sources),
+      ...[brokerPnlSection(ticker, brokerBundle)].filter(Boolean),
       deterministicMemoSection(synthDecision, intelItem, l2Entry, sources),
       aiAnalystSection(synthDecision, false, l2Entry, intelItem),
+      bandarmologyGlossarySection(),
     );
     setStatus(
       `${ticker} berasal dari Radar Dinamis / Bootstrap (${boot.observedFlowSessions ?? 0}/${boot.requiredFlowSessions ?? 10} sesi flow). Gunakan Layer 2 Order Book, Tick Live, & AI di bawah sambil menunggu hidrasi histori v1.`,
@@ -2187,15 +3205,17 @@ function initDecisionPage() {
     setStatus('Memuat snapshot keputusan & Layer 2…');
 
     try {
-      const [response, l2Resp, intelResp] = await Promise.all([
+      const [response, l2Resp, intelResp, pnlResp] = await Promise.all([
         fetch('data/decisions.json', { cache: 'no-cache' }),
         fetch('data/layer2.json', { cache: 'no-cache' }).catch(() => null),
         fetch('data/bandar_intel.json', { cache: 'no-cache' }).catch(() => null),
+        fetch('data/broker_pnl.json', { cache: 'no-cache' }).catch(() => null),
       ]);
       if (!response.ok) throw Error(`HTTP ${response.status}`);
       const data = await response.json();
       if (!Array.isArray(data?.decisions)) throw Error('Format snapshot tidak valid');
       layer2Payload = l2Resp && l2Resp.ok ? await l2Resp.json().catch(() => null) : null;
+      brokerPnlPayload = pnlResp && pnlResp.ok ? await pnlResp.json().catch(() => null) : null;
       const intelData = intelResp && intelResp.ok ? await intelResp.json().catch(() => null) : null;
       bandarIntelByTicker.clear();
       if (Array.isArray(intelData?.items)) {

@@ -6,7 +6,7 @@ Trader swing perlu membedakan broker campaign berulang dari flow satu hari serta
 ## Pengguna dan scope
 - Trader swing BEI: shortlist setelah sesi tutup, review fase dan struktur, catat invalidation. Analis: audit bukti ke data per sesi dan bandingkan jendela 5/21/63 sesi.
 - MVP: pilih ticker, rating A–D, empat gate, decision tree, broker campaign, kalender, evidence dan counter-evidence Wyckoff, kartu plan hanya untuk A.
-- Non-goals: eksekusi order, auto-trading, alert/pull intraday, identifikasi pemilik dana, janji profit, valuasi/fundamental jika sumber belum tersedia. Deploy publik bukan bagian verifikasi lokal.
+- Non-goals: eksekusi order, auto-trading, alert/pull intraday, menebak identitas pemilik dana dari kode broker (ilusi kode broker), janji profit, valuasi/fundamental menyeluruh jika sumber belum tersedia. Catatan: keterbukaan kepemilikan ≥ 1% OJK/IDX dan komposisi 9 tipe investor merupakan data publik yang sah sebagai backlog terpisah jika sumbernya terintegrasi. Deploy publik bukan bagian verifikasi lokal.
 
 ## Penerimaan rilis
 - Semua keputusan dapat ditelusuri ke snapshot dengan as-of, cakupan, sumber, status kualitas, dan versi aturan. B/C/D tidak menyajikan setup buy.

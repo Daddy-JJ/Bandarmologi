@@ -12,7 +12,7 @@ Envelope `{ "schemaVersion": "1.0.0", "rulesVersion": "1.0.0", "generatedAt": ".
 | `fact`, `estimate`, `opinion` | Grup bukti; nullable field eksplisit, tidak ada NaN/Infinity |
 | `flow`, `phase`, `trigger`, `risk`, `score` | Evaluasi classifier; target envelope `result`, `confidence`, `evidence`, `warnings`, `dataQuality`, `evaluatedAt` |
 | `pipeline`, `tree`, `campaigns`, `warnings` | Array. Empat gate; node memiliki `nodeId`, `question`, `answer`, `evidence`, `nextNode`, `blockedReason` saat terhenti |
-| `calendar` | `dates` ISO, `brokers` kode, `rows` record `BrokerFlowDaily` ternormalisasi. Tanpa row berarti unavailable, bukan nol |
+| `calendar` | `dates` ISO, `brokers` kode, `rows` record `BrokerFlowDaily` ternormalisasi, serta `dominance` array sejajar `dates` berisi `{ r: 'FOREIGN'|'DOMESTIC'|'NETRAL'|null, f, p, why? }` (ambang ±5% turnover). Tanpa row berarti unavailable, bukan nol |
 | `rating`, `decision`, `tradingPlan` | A ↔ `BUY_SETUP` + plan lengkap; lainnya `tradingPlan: null` |
 | `whyNotBuyNow`, `requiredConfirmation`, `invalidationConditions`, `nextReviewTrigger` | Alasan dan kapan dievaluasi ulang untuk non-A |
 

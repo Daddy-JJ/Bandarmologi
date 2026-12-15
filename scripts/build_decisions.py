@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from decision_contract import validate_snapshot
-from decision_engine import RULES_VERSION, evaluate
+from decision_engine import RULES_VERSION, build_market_dominance_series, evaluate
 from decision_inputs import load_inputs
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +16,46 @@ SOURCES = [
     'Mesinsaham MCP OHLCV & broker trades (primer)',
     'Arsip EODMAX historis & registry broker (kontinuitas lokal)',
 ]
+MAX_CAMPAIGNS_PER_TICKER = 8
+
+
+def _compact_campaign(camp: dict[str, Any]) -> dict[str, Any]:
+    """Strip unused heavy lag-correlation maps and trim float precision for static budget."""
+    wins_out: dict[str, Any] = {}
+    for wkey, wval in (camp.get('windows') or {}).items():
+        if not isinstance(wval, dict):
+            continue
+        wcopy = {k: v for k, v in wval.items() if k != 'correlations'}
+        for fkey in ('coverage', 'vwapBuy', 'vwapSell', 'netCost', 'buyDayRatio', 'sellDayRatio'):
+            val = wcopy.get(fkey)
+            if isinstance(val, float):
+                wcopy[fkey] = round(val, 4)
+        wins_out[wkey] = wcopy
+    return {
+        'brokerCode': camp.get('brokerCode'),
+        'brokerOrigin': camp.get('brokerOrigin'),
+        'brokerName': camp.get('brokerName'),
+        'classification': camp.get('classification'),
+        'rotation': camp.get('rotation'),
+        'windows': wins_out,
+    }
+
+
+def _compact_calendar_row(crow: dict[str, Any]) -> dict[str, Any]:
+    """Keep only numeric/date/code fields required by UI & decision_contract."""
+    out = {
+        'date': crow.get('date'),
+        'brokerCode': crow.get('brokerCode'),
+        'buyValue': crow.get('buyValue'),
+        'sellValue': crow.get('sellValue'),
+        'netValue': crow.get('netValue'),
+        'buyVolume': crow.get('buyVolume'),
+        'sellVolume': crow.get('sellVolume'),
+        'netVolume': crow.get('netVolume'),
+        'buyAvgPrice': round(crow['buyAvgPrice'], 2) if isinstance(crow.get('buyAvgPrice'), float) else crow.get('buyAvgPrice'),
+        'sellAvgPrice': round(crow['sellAvgPrice'], 2) if isinstance(crow.get('sellAvgPrice'), float) else crow.get('sellAvgPrice'),
+    }
+    return out
 
 
 def main() -> None:
@@ -28,8 +68,24 @@ def main() -> None:
     for item in load_inputs(ROOT / 'data' / 'raw'):
         row = evaluate(**item, evaluated_at=now, source=SOURCES)
         row['ticker'] = item['ticker']
-        row['calendar'] = dict(dates=item['sessions'][-21:], brokers=sorted({r['brokerCode'] for r in item['flows']}),
-                               rows=[r for r in item['flows'] if r['date'] in item['sessions'][-21:]])
+        campaigns = list(row.get('campaigns') or [])
+        campaigns.sort(
+            key=lambda c: (
+                0 if c.get('classification') != 'noise' else 1,
+                -abs(((c.get('windows') or {}).get('21') or {}).get('netValue') or 0),
+                c.get('brokerCode') or '',
+            )
+        )
+        row['campaigns'] = [_compact_campaign(c) for c in campaigns[:MAX_CAMPAIGNS_PER_TICKER]]
+        sessions_21 = item['sessions'][-21:]
+        bars_by_date = {b['date']: b for b in item.get('bars') or [] if b.get('date')}
+        dominance = build_market_dominance_series(sessions_21, bars_by_date, item.get('foreign') or {})
+        row['calendar'] = dict(
+            dates=sessions_21,
+            brokers=sorted({r['brokerCode'] for r in item['flows']}),
+            rows=[_compact_calendar_row(r) for r in item['flows'] if r['date'] in sessions_21],
+            dominance=dominance,
+        )
         as_ofs.append(row['data_as_of'])
         decisions.append(row)
     payload = dict(

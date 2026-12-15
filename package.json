@@ -12,7 +12,7 @@
     "verify": "npm run test:py && npm run test:api && node --check api/mcp.js api/analyze.js scripts/dev_server.mjs assets/js/lib.js assets/js/app.js assets/js/decision.js assets/js/radar.js assets/js/intel-bandar.js assets/js/desk-theme.js && python -m compileall -q scripts tests",
     "ingest:mcp": "python scripts/ingest_mcp.py",
     "update:daily": "python scripts/daily_update.py --allow-catchup",
-    "build:data": "python scripts/build_data.py && python scripts/build_decisions.py && python scripts/build_radar.py && python scripts/build_adimology.py && python scripts/compare_adimology_baseline.py && python scripts/validate_adimology.py && python scripts/validate_adimology_strict.py && python scripts/build_adimology_page.py",
+    "build:data": "python scripts/build_data.py && python scripts/build_decisions.py && python scripts/build_radar.py && python scripts/build_bandar_intel.py && python scripts/build_market_pulse.py && python scripts/build_broker_pnl.py",
     "fetch:adimology": "python scripts/fetch_adimology.py --from-file data/adimology_universe.txt --sessions 246",
     "build:adimology": "python scripts/build_adimology.py && python scripts/compare_adimology_baseline.py && python scripts/validate_adimology.py && python scripts/validate_adimology_strict.py && python scripts/build_adimology_page.py"
   },

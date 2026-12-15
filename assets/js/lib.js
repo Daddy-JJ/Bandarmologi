@@ -539,7 +539,7 @@ const CATEGORY_META = {
   foreign: { label: "Asing", colorClass: "is-foreign", chipClass: "chip-asing" },
 };
 
-/** Resolve IDX broker full name, 3-way category (local=Ungu, bumn=Hijau, foreign=Merah), CSS classes, and hover tooltip. */
+/** Resolve IDX broker full name, 3-way institutional category (local=Ungu, bumn=Hijau, foreign=Merah), transaction origin note, and hover tooltip. */
 export function getBrokerMeta(code, fallbackName = null, fallbackOrigin = null) {
   const cleanCode = String(code || "").trim().toUpperCase();
   const reg = IDX_BROKER_DIR[cleanCode] || null;
@@ -550,16 +550,29 @@ export function getBrokerMeta(code, fallbackName = null, fallbackOrigin = null) 
   } else if (!reg && (origRaw === "foreign" || origRaw === "asing" || origRaw === "broker_type_foreign")) {
     category = "foreign";
   }
+  const flowOrigin = (origRaw === "foreign" || origRaw === "asing" || origRaw === "broker_type_foreign")
+    ? "foreign"
+    : (origRaw === "domestic" || origRaw === "local" || origRaw === "lokal" || origRaw === "broker_type_local")
+      ? "domestic"
+      : null;
+  const flowOriginLabel = flowOrigin === "foreign" ? "Asing" : flowOrigin === "domestic" ? "Domestik" : null;
   const meta = CATEGORY_META[category] || CATEGORY_META.local;
   const fullName = reg?.name || (fallbackName && String(fallbackName).trim()) || cleanCode || "—";
+  const originDiffers = flowOrigin && (
+    (flowOrigin === "foreign" && category !== "foreign")
+    || (flowOrigin === "domestic" && category === "foreign")
+  );
+  const roleTag = originDiffers ? `${meta.label} · arus ${flowOriginLabel}` : meta.label;
   return {
     code: cleanCode,
     name: fullName,
     category,
     categoryLabel: meta.label,
+    flowOrigin,
+    flowOriginLabel,
     colorClass: meta.colorClass,
     chipClass: meta.chipClass,
-    tooltip: cleanCode ? `${cleanCode} · ${fullName} (${meta.label})` : fullName,
+    tooltip: cleanCode ? `${cleanCode} · ${fullName} (${roleTag})` : fullName,
   };
 }
 

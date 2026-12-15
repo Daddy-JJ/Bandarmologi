@@ -52,10 +52,20 @@ const SAMPLE_DECISION = {
 };
 
 test('compactDecision caps campaigns at top 6 and preserves core evidence', () => {
-  const compact = compactDecision(SAMPLE_DECISION);
+  const compact = compactDecision({
+    ...SAMPLE_DECISION,
+    calendar: {
+      dates: ['2026-12-03', '2026-12-04'],
+      dominance: [
+        { r: 'NETRAL', f: 1e9, p: 1.2 },
+        { r: 'FOREIGN', f: 20e9, p: 12.5 },
+      ],
+    },
+  });
   assert.equal(compact.ticker, 'ASII');
   assert.equal(compact.topCampaigns.length, 6);
   assert.equal(compact.topCampaigns[0].brokerCode, 'B9');
+  assert.deepEqual(compact.dominanceSummary, { FOREIGN: 1, DOMESTIC: 0, NETRAL: 1, latest: 'FOREIGN' });
 });
 
 test('buildAnalysisPrompt includes data_as_of, status, layer2 context, and bounded question', () => {
@@ -306,4 +316,51 @@ test('buildBandarIntelPrompt and buildAnalysisPrompt cross-link decision, intel,
   assert.ok(decisionPrompt.length < 10000, `Expected bounded prompt < 10000 chars, got ${decisionPrompt.length}`);
   assert.match(decisionPrompt, /INTEL BANDAR/i);
   assert.match(decisionPrompt, /ACCELERATING/);
+});
+
+test('handleAnalyzePost supports conglomerate and broker-pnl unlocked modes cleanly', async () => {
+  const prevKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    const cgRes = await handleAnalyzePost(
+      new Request('http://127.0.0.1:8181/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'conglomerate',
+          dataAsOf: '2026-12-14',
+          allowDeterministicFallback: true,
+          conglomerates: {
+            kpis: { topGainer: { name: 'Barito', avgChangePct: 2.1 }, topLoser: { name: 'Bakrie', avgChangePct: -1.4 } },
+            groups: [{ name: 'Barito', avgChangePct: 2.1, foreignNet1d: 50e9, totalTurnover1d: 800e9, stance: 'ASING_AKUMULASI' }],
+          },
+        }),
+      }),
+    );
+    assert.equal(cgRes.status, 200);
+    const cgJson = await cgRes.json();
+    assert.equal(cgJson.mode, 'conglomerate');
+    assert.match(cgJson.analysis, /Barito/);
+
+    const pnlRes = await handleAnalyzePost(
+      new Request('http://127.0.0.1:8181/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'broker-pnl',
+          ticker: 'BBCA',
+          dataAsOf: '2026-12-14',
+          allowDeterministicFallback: true,
+          pnl: { lastClose: 5800, windows: { '5D': { sessions: 5, topProfit: [{ code: 'RX', origin: 'foreign', totalPnl: 1e9, realizedPnl: 4e8, floatingPnl: 6e8 }], topLoss: [] } } },
+        }),
+      }),
+    );
+    assert.equal(pnlRes.status, 200);
+    const pnlJson = await pnlRes.json();
+    assert.equal(pnlJson.mode, 'broker-pnl');
+    assert.equal(pnlJson.ticker, 'BBCA');
+    assert.match(pnlJson.analysis, /RX/);
+  } finally {
+    if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+  }
 });

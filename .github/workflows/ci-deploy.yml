@@ -40,9 +40,9 @@ jobs:
           from pathlib import Path
           root = Path('.')
           files = [
-              p for p in [root / 'index.html', root / 'radar.html', root / 'decision.html']
+              p for p in [root / 'index.html', root / 'radar.html', root / 'decision.html', root / 'intel-bandar.html']
               + list((root / 'assets').rglob('*'))
-              + [p for p in (root / 'data').glob('*.json')]
+              + [p for p in (root / 'data').glob('*.json') if not p.name.startswith('adimology')]
               if p.is_file()
           ]
           total_kb = sum(p.stat().st_size for p in files) / 1024

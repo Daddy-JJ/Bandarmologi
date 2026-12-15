@@ -1,0 +1,96 @@
+{
+  "schemaVersion": "1.0.0",
+  "source": "Kurasi grup usaha dan afiliasi emiten BEI untuk analisis rotasi konglomerasi",
+  "groups": [
+    {
+      "id": "barito",
+      "name": "Barito / Prajogo Pangestu",
+      "lead": "Prajogo Pangestu",
+      "sectorFocus": "Petrokimia, Energi Baru, Infrastruktur",
+      "tickers": ["BRPT", "BREN", "TPIA", "CUAN", "PTRO", "CDIA"]
+    },
+    {
+      "id": "alamtri",
+      "name": "Alamtri / Boy Thohir",
+      "lead": "Garibaldi Thohir",
+      "sectorFocus": "Energi, Batubara, Nikel, Tembaga",
+      "tickers": ["ADRO", "ADMR", "AADI", "ESSA", "MBMA", "MDKA", "EMAS"]
+    },
+    {
+      "id": "bakrie",
+      "name": "Bakrie Group",
+      "lead": "Kelompok Usaha Bakrie",
+      "sectorFocus": "Pertambangan, Jasa Tambang, Migas, EV",
+      "tickers": ["BUMI", "BRMS", "DEWA", "ENRG", "VKTR", "BNBR"]
+    },
+    {
+      "id": "djarum",
+      "name": "Djarum / Hartono",
+      "lead": "Hartono Bersaudara",
+      "sectorFocus": "Perbankan, Menara Telekomunikasi, Konsumer",
+      "tickers": ["BBCA", "TOWR", "SUPR", "BELI"]
+    },
+    {
+      "id": "astra",
+      "name": "Astra / Jardine",
+      "lead": "Astra International",
+      "sectorFocus": "Otomotif, Alat Berat, Agribisnis",
+      "tickers": ["ASII", "UNTR", "AUTO", "AALI", "ACST"]
+    },
+    {
+      "id": "salim",
+      "name": "Salim Group",
+      "lead": "Anthoni Salim",
+      "sectorFocus": "Konsumer, Tembaga/Emas, Ritel, Infrastruktur",
+      "tickers": ["INDF", "ICBP", "AMMN", "DNET", "LSIP", "IMJS"]
+    },
+    {
+      "id": "bumn_bank",
+      "name": "BUMN Perbankan",
+      "lead": "Danantara / Kementerian BUMN",
+      "sectorFocus": "Perbankan BUMN",
+      "tickers": ["BBRI", "BMRI", "BBNI", "BBTN", "BRIS"]
+    },
+    {
+      "id": "bumn_energi_infra",
+      "name": "BUMN Energi, Tambang & Telko",
+      "lead": "MIND ID / Pertamina / Telkom",
+      "sectorFocus": "Komoditas Strategis, Energi, Telekomunikasi",
+      "tickers": ["TLKM", "ANTM", "PTBA", "TINS", "PGAS", "ELSA", "SMGR", "JSMR"]
+    },
+    {
+      "id": "sinar_mas",
+      "name": "Sinar Mas Group",
+      "lead": "Widjaja Family",
+      "sectorFocus": "Kertas/Pulp, Energi, Properti",
+      "tickers": ["DSSA", "INKP", "TKIM", "BSDE", "DMAS", "SMMA"]
+    },
+    {
+      "id": "saratoga",
+      "name": "Saratoga / Sandiaga Uno",
+      "lead": "Sandiaga Uno & Edwin Soeryadjaya",
+      "sectorFocus": "Investasi Sumber Daya & Infrastruktur",
+      "tickers": ["SRTG", "TBIG", "MPMX", "NRCA"]
+    },
+    {
+      "id": "medco",
+      "name": "Medco / Panigoro",
+      "lead": "Keluarga Panigoro",
+      "sectorFocus": "Migas & Energi",
+      "tickers": ["MEDC", "APEX"]
+    },
+    {
+      "id": "emtek",
+      "name": "Emtek / Teknologi & Media",
+      "lead": "Eddy Kusnadi Sariaatmadja",
+      "sectorFocus": "Teknologi, Media, Kesehatan",
+      "tickers": ["EMTK", "SCMA", "BUKA", "GOTO", "EXCL", "ISAT"]
+    }
+  ],
+  "aliases": {
+    "AADI": ["Alamtri / Boy Thohir", "Sandiaga Uno"],
+    "ADRO": ["Alamtri / Boy Thohir", "Saratoga / Sandiaga Uno"],
+    "MDKA": ["Alamtri / Boy Thohir", "Saratoga / Sandiaga Uno"],
+    "AMMN": ["Salim Group", "Medco / Panigoro"]
+  }
+}

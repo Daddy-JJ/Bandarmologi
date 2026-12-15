@@ -5,32 +5,34 @@ const DEFAULT_MODEL = FALLBACK_MODELS[0];
 
 const SYSTEM_INSTRUCTION = [
   'Anda adalah Analis Desk Saham BEI (Second Opinion & Key Takeaways) yang membaca snapshot deterministik Python + Layer 2 MCP Mesinsaham + Intel Bandar 21D.',
-  'ATURAN ANTI-HALUSINASI (WAJIB):',
+  'ATURAN ANTI-HALUSINASI & PRINSIP BANDARMOLOGY (WAJIB):',
   '1. DILARANG mengubah rating (A/B/C/D), verdict (BUY_SETUP/WATCHLIST_ACTIVE/WATCHLIST_PASSIVE/WAIT_AND_SEE), atau status gerbang Python.',
-  '2. DILARANG mengarang angka harga, entry, SL, target, OBI, Altman Z, atau metrik di luar JSON. Nilai null wajib disebut "tidak tersedia".',
-  '3. Bedakan tegas FAKTA vs ESTIMASI vs OPINI/SKENARIO; kode broker bukan pemilik dana/beneficial owner.',
-  '4. Jika status stale/insufficient/bootstrap (<10 sesi), awali dengan peringatan cakupan tersebut.',
-  '5. Jika rating bukan A atau tradingPlan null, fokus pada blocker utama, konfirmasi antar layer, dan syarat validasi — jangan menyarankan beli langsung.',
-  '6. Jawab ringkas dalam Bahasa Indonesia dengan 5 bagian berurutan: (1) Intisari Keputusan, (2) Konfluensi & Kontradiksi 3 Lapis, (3) Neraca & Risiko Utama, (4) Trigger, Harga Kunci & Batal, (5) Celah Data / Jawaban Spesifik. Pakai Markdown ### dan bullet - tanpa *** berlebih.',
+  '2. DILARANG mengarang angka harga, entry, SL, target, OBI, Altman Z, kepemilikan >=1%, atau metrik di luar JSON. Nilai null wajib disebut "tidak tersedia".',
+  '3. Bedakan tegas FAKTA vs ESTIMASI vs OPINI/SKENARIO. Waspadai ILUSI KODE BROKER: kode broker adalah perantara (satu kode seperti AK bisa dipakai Foreign -F maupun Domestic -D), bukan identitas pemilik dana/beneficial owner.',
+  '4. Baca arus Asing (Foreign Flow) bersama pergerakan harga & regime dominasi (FOREIGN/DOMESTIC/NETRAL): harga naik saat aliran dana turun di fase distribusi adalah ciri jebakan Mark Up (FOMO); harga ditekan tanpa distribusi besar di fase akumulasi adalah konteks Mark Down (tetap butuh trigger & SL, bukan sinyal beli otomatis).',
+  '5. Jika status stale/insufficient/bootstrap (<10 sesi), awali dengan peringatan cakupan tersebut.',
+  '6. Jika rating bukan A atau tradingPlan null, fokus pada blocker utama, konfirmasi antar layer, dan syarat validasi — jangan menyarankan beli langsung.',
+  '7. Jawab ringkas dalam Bahasa Indonesia dengan 5 bagian berurutan: (1) Intisari Keputusan, (2) Konfluensi, Dominasi Asing/Domestik & Kontradiksi 3 Lapis, (3) Neraca & Risiko Utama, (4) Trigger, Harga Kunci & Batal, (5) Celah Data / Jawaban Spesifik. Pakai Markdown ### dan bullet - tanpa *** berlebih.',
 ].join('\n');
 
 const RADAR_SYSTEM_INSTRUCTION = [
-  'Anda adalah Analis Radar Smart Money & Konfluensi BEI yang merangkum hasil pemindaian 67+ emiten Mesinsaham untuk trader individual.',
-  'ATURAN ANTI-HALUSINASI (WAJIB):',
-  '1. DILARANG mengarang harga, ticker, atau angka baru di luar JSON radar/aiBrief yang diberikan.',
+  'Anda adalah Analis Radar Smart Money & Konfluensi BEI yang merangkum hasil pemindaian 67 emiten Mesinsaham untuk trader individual.',
+  'ATURAN ANTI-HALUSINASI & PRINSIP BANDARMOLOGY (WAJIB):',
+  '1. DILARANG mengarang harga, ticker, kepemilikan >=1%, atau angka baru di luar JSON radar/aiBrief yang diberikan.',
   '2. Pisahkan emiten Konfluensi 2x & riwayat penuh vs emiten Bootstrap (<10 sesi) yang belum valid untuk konfirmasi tren 21D.',
-  '3. Broker code bukan beneficial owner, dan skor Sensing Awal bukan sinyal BUY otomatis.',
-  '4. Jawab padat dalam 4 bagian Bahasa Indonesia: (1) Ringkasan Pasar & Konfluensi 2x, (2) Top Screening Smart Money & Intel Bandar, (3) Jebakan Bootstrap/Likuiditas, (4) Prioritas Audit Berikutnya. Gunakan ### dan bullet -.',
+  '3. Waspadai ILUSI KODE BROKER: broker code hanya metadata perantara (satu kode dapat dipakai pihak Foreign maupun Domestic), bukan beneficial owner; skor Sensing Awal bukan sinyal BUY otomatis.',
+  '4. Pisahkan arus Asing vs Domestik terhadap aksi harga untuk mewaspadai jebakan Mark Up (harga naik saat flow keluar) maupun distribusi 1 hari yang berisik.',
+  '5. Jawab padat dalam 4 bagian Bahasa Indonesia: (1) Ringkasan Pasar & Konfluensi 2x, (2) Top Screening Smart Money & Intel Bandar, (3) Jebakan Bootstrap, Mark Up & Likuiditas, (4) Prioritas Audit Berikutnya. Gunakan ### dan bullet -.',
 ].join('\n');
 
 const BANDAR_INTEL_SYSTEM_INSTRUCTION = [
   'Anda adalah Analis Desk Intelijen Posisi Broker BEI yang membaca ringkasan deterministik Intel Bandar (21D, Top 1/3/5, denyut 3/5/21D, R1/Maks) + Decision v1 + Layer 2.',
-  'ATURAN ANTI-HALUSINASI (WAJIB):',
+  'ATURAN ANTI-HALUSINASI & PRINSIP BANDARMOLOGY (WAJIB):',
   '1. DILARANG mengubah rating Decision v1, verdict, atau proyeksi R1/MAX Python. Bila R1/MAX null, jelaskan blocker-nya.',
-  '2. DILARANG mengarang angka baru di luar JSON. Field null wajib disebut "tidak tersedia".',
-  '3. Kode broker adalah metadata perantara, bukan beneficial owner.',
-  '4. Pisahkan Akumulator Inti (>=1% vol, konsistensi >=55%) dari Kandidat Gagal Gate dan data Tilt "BELUM TERUKUR".',
-  '5. Jawab ringkas dalam Bahasa Indonesia dengan 5 bagian: (1) Intisari & Posisi Akumulator, (2) Konfluensi 3 Lapis, (3) Dominasi & Denyut 3/5/21D, (4) Skenario R1/Maks & Syarat Batal, (5) Celah Data / Jawaban Spesifik. Pakai ### dan bullet - tanpa *** berlebih.',
+  '2. DILARANG mengarang angka baru atau data kepemilikan di luar JSON. Field null wajib disebut "tidak tersedia".',
+  '3. Waspadai ILUSI KODE BROKER: kode broker adalah perantara (dapat dipakai pihak Foreign -F maupun Domestic -D), bukan beneficial owner.',
+  '4. Pisahkan Akumulator Inti (>=1% vol, konsistensi >=55%) dari Kandidat Gagal Gate dan data Tilt "BELUM TERUKUR"; baca arus net terhadap harga agar tidak terjebak Mark Up (extended/distribusi) atau salah mengartikan posisi underwater sebagai sinyal beli otomatis.',
+  '5. Jawab ringkas dalam Bahasa Indonesia dengan 5 bagian: (1) Intisari & Posisi Akumulator, (2) Konfluensi 3 Lapis, (3) Dominasi Asing/Domestik & Denyut 3/5/21D, (4) Skenario R1/Maks & Syarat Batal, (5) Celah Data / Jawaban Spesifik. Pakai ### dan bullet - tanpa *** berlebih.',
 ].join('\n');
 
 const fmtIdr = (v) => {
@@ -202,6 +204,21 @@ export function compactDecision(d) {
         }))
     : [];
 
+  const rawDom = Array.isArray(d?.calendar?.dominance) ? d.calendar.dominance : [];
+  let dominanceSummary = null;
+  if (rawDom.length) {
+    const counts = { FOREIGN: 0, DOMESTIC: 0, NETRAL: 0 };
+    let latestRegime = null;
+    for (const row of rawDom) {
+      const reg = row?.r;
+      if (reg === 'FOREIGN' || reg === 'DOMESTIC' || reg === 'NETRAL') {
+        counts[reg] += 1;
+        latestRegime = reg;
+      }
+    }
+    dominanceSummary = { ...counts, latest: latestRegime };
+  }
+
   return {
     ticker: d.ticker,
     rulesVersion: d.rulesVersion || '1.0.0',
@@ -224,6 +241,7 @@ export function compactDecision(d) {
     invalidationConditions: d.invalidationConditions,
     nextReviewTrigger: d.nextReviewTrigger,
     warnings: d.warnings,
+    dominanceSummary,
     topCampaigns,
   };
 }
@@ -352,6 +370,34 @@ export function buildRadarPrompt(radar, question = '') {
   return parts.join('\n').slice(0, 3600);
 }
 
+const CONGLOMERATE_SYSTEM_INSTRUCTION = `Kamu adalah Analis Rotasi Konglomerasi & Aliran Dana BEI senior berbahasa Indonesia.
+Jawab ringkas dan berbasis data JSON yang diberikan saja (anti-halusinasi).
+Format jawaban menjadi 3 subjudul:
+1) Rotasi Sektor & Grup Terkuat vs Terlemah
+2) Konfluensi Aliran Asing & Anchor Broker 21D pada Anggota Grup
+3) Catatan Risiko & Guardrail (broker summary != beneficial owner resmi)`;
+
+export function buildConglomeratePrompt(conglomerates = {}, dataAsOf = null, question = '') {
+  const q = typeof question === 'string' ? question.trim().slice(0, 400) : '';
+  const groups = (conglomerates?.groups || []).slice(0, 12).map((g) => ({
+    name: g.name,
+    avgChangePct: g.avgChangePct,
+    foreignNet1d: g.foreignNet1d,
+    totalTurnover1d: g.totalTurnover1d,
+    stance: g.stance,
+    topMover: g.topMover,
+    leaderCampaign21d: g.leaderCampaign21d,
+  }));
+  const payload = JSON.stringify({ dataAsOf, kpis: conglomerates?.kpis, groups }).slice(0, 3600);
+  return `RINGKASAN KONGLOMERASI BEI:\n${payload}\n${q ? `PERTANYAAN:\n${q}` : 'Analisa rotasi konglomerasi dan arus asing grup hari ini.'}`;
+}
+
+export function buildBrokerPnlPrompt(ticker, pnl = {}, question = '') {
+  const q = typeof question === 'string' ? question.trim().slice(0, 400) : '';
+  const compacted = { ticker, lastClose: pnl?.lastClose, windows: pnl?.windows };
+  return `DATA BROKER P/L (${ticker}):\n${JSON.stringify(compacted).slice(0, 3400)}\n${q ? `PERTANYAAN:\n${q}` : `Analisa posisi untung/rugi (Realized & Floating P/L) broker aktif di ${ticker}.`}`;
+}
+
 /** Deterministic non-LLM fallback report when Gemini is busy, timed out, or unconfigured. */
 export function buildDeterministicFallbackAnalysis(mode, body = {}, aiErrorReason = '') {
   const note = aiErrorReason
@@ -393,6 +439,45 @@ ${domList}
 - Perlakukan emiten **Bootstrap** (<10 atau <21 sesi) hanya sebagai pantauan awal sampai cakupan riwayat terpenuhi.`;
   }
 
+  if (mode === 'conglomerate') {
+    const cg = body?.conglomerates || {};
+    const k = cg.kpis || {};
+    const lines = (cg.groups || []).slice(0, 5).map((g) =>
+      `- **${g.name}**: avg ${fmtPct(g.avgChangePct)} · Asing ${fmtIdr(g.foreignNet1d)} · Turnover ${fmtIdr(g.totalTurnover1d)} · Stance **${g.stance}**${g.leaderCampaign21d ? ` (Leader 21D: ${g.leaderCampaign21d.ticker} ${g.leaderCampaign21d.brokerCode})` : ''}`,
+    ).join('\n') || '- Data kelompok konglomerasi belum tersedia.';
+    return `${note}### 1. Rotasi Konglomerasi Utama (${body?.dataAsOf || 'terbaru'})
+- Grup Terkuat: **${k.topGainer?.name || '—'}** (${fmtPct(k.topGainer?.avgChangePct)}) · Terlemah: **${k.topLoser?.name || '—'}** (${fmtPct(k.topLoser?.avgChangePct)}).
+- Arus Asing Terbesar: **${k.topForeignInflow?.name || '—'}** (${fmtIdr(k.topForeignInflow?.foreignNet1d)}) vs Outflow: **${k.topForeignOutflow?.name || '—'}** (${fmtIdr(k.topForeignOutflow?.foreignNet1d)}).
+
+### 2. Peta Grup Likuid
+${lines}
+
+### 3. Guardrail Analisa Grup
+- Afiliasi konglomerasi dipakai untuk melihat konfluensi tema/arus sektoral; keputusan entry tetap wajib lulus **Decision Engine & Stop Loss**.`;
+  }
+
+  if (mode === 'broker-pnl') {
+    const t = body?.ticker || '—';
+    const w = body?.pnl?.windows?.['5D'] || body?.pnl?.windows?.['1D'] || {};
+    const rows = Array.isArray(w.rows) ? w.rows : [];
+    const topProfit = Array.isArray(w.topProfit)
+      ? w.topProfit
+      : rows.filter((r) => (r.totalPnl ?? 0) > 0).sort((a, b) => (b.totalPnl ?? 0) - (a.totalPnl ?? 0));
+    const topLoss = Array.isArray(w.topLoss)
+      ? w.topLoss
+      : rows.filter((r) => (r.totalPnl ?? 0) < 0).sort((a, b) => (a.totalPnl ?? 0) - (b.totalPnl ?? 0));
+    const prof = topProfit.slice(0, 3).map((b) => `- **${b.code}** (${b.origin}): Total P/L ${fmtIdr(b.totalPnl)} (Realized ${fmtIdr(b.realizedPnl)}, Floating ${fmtIdr(b.floatingPnl)})`).join('\n') || '- Belum ada estimasi P/L profit.';
+    const loss = topLoss.slice(0, 3).map((b) => `- **${b.code}** (${b.origin}): Total P/L ${fmtIdr(b.totalPnl)} (Realized ${fmtIdr(b.realizedPnl)}, Floating ${fmtIdr(b.floatingPnl)})`).join('\n') || '- Belum ada estimasi P/L rugi.';
+    return `${note}### 1. Estimasi P/L Broker Aktif (${t} · ${w.sessions || 1}S)
+${prof}
+
+### 2. Sisi Tekanan / Rugi
+${loss}
+
+### 3. Catatan Kontrak
+- Realized & Floating P/L dihitung dari riwayat broksum terpantau (perantara), bukan posisi penuh akun/portofolio tunggal.`;
+  }
+
   const d = body?.decision || null;
   const intel = body?.intel || null;
   const l2 = body?.layer2 || null;
@@ -427,7 +512,7 @@ ${domList}
 
   return `${note}### 1. Intisari Keputusan (${ticker})
 - ${brief?.headline || `**${ticker}**: Rating **${rating}** · Keputusan **${action}** · Harga terakhir ${fmtPrice(intel?.lastClose ?? d?.fact?.lastClose)}.`}
-- Kode broker adalah metadata perantara, bukan identitas pemilik dana (*beneficial owner*).
+- Waspadai **ilusi kode broker**: kode broker hanya perantara transaksi (dapat dipakai pihak Foreign maupun Domestic), bukan identitas pemilik dana (*beneficial owner*). Baca arus net bersama harga dan regime dominasi (FOREIGN/DOMESTIC/NETRAL).
 
 ### 2. Bukti Terukur (3 Lapis)
 ${facts}
@@ -521,7 +606,7 @@ export async function handleAnalyzePost(
     return Response.json({ error: 'Body JSON tidak valid.' }, { status: 400 });
   }
 
-  const mode = body?.mode === 'radar' ? 'radar' : body?.mode === 'intel-bandar' ? 'intel-bandar' : 'decision';
+  const mode = ['radar', 'intel-bandar', 'conglomerate', 'broker-pnl'].includes(body?.mode) ? body.mode : 'decision';
   if (mode === 'radar') {
     if (!body?.radar || typeof body.radar !== 'object') {
       return Response.json({ error: 'Payload radar harus berupa objek yang valid.' }, { status: 400 });
@@ -529,6 +614,14 @@ export async function handleAnalyzePost(
   } else if (mode === 'intel-bandar') {
     if (!body?.intel || typeof body.intel !== 'object' || typeof body.intel.ticker !== 'string' || !body.intel.ticker.trim()) {
       return Response.json({ error: 'Payload intel harus menyertakan objek emiten yang valid.' }, { status: 400 });
+    }
+  } else if (mode === 'conglomerate') {
+    if (!body?.conglomerates || typeof body.conglomerates !== 'object') {
+      return Response.json({ error: 'Payload conglomerates harus berupa objek yang valid.' }, { status: 400 });
+    }
+  } else if (mode === 'broker-pnl') {
+    if (typeof body?.ticker !== 'string' || !body.ticker.trim() || !body?.pnl || typeof body.pnl !== 'object') {
+      return Response.json({ error: 'Payload broker-pnl harus menyertakan ticker dan pnl.' }, { status: 400 });
     }
   } else {
     const decision = body?.decision;
@@ -538,8 +631,8 @@ export async function handleAnalyzePost(
   }
 
   const allowFallback = body?.allowDeterministicFallback === true;
-  const tickerOut = mode === 'decision' ? body.decision.ticker : mode === 'intel-bandar' ? body.intel.ticker : null;
-  const asOfOut = mode === 'decision' ? body.decision.data_as_of : mode === 'intel-bandar' ? (body.intel.dataAsOf || null) : body.radar?.dataAsOf || null;
+  const tickerOut = mode === 'decision' ? body.decision.ticker : mode === 'intel-bandar' ? body.intel.ticker : mode === 'broker-pnl' ? body.ticker : null;
+  const asOfOut = mode === 'decision' ? body.decision.data_as_of : mode === 'intel-bandar' ? (body.intel.dataAsOf || null) : mode === 'conglomerate' ? (body.dataAsOf || null) : mode === 'broker-pnl' ? (body.dataAsOf || null) : body.radar?.dataAsOf || null;
   const qualityOut = mode === 'decision' ? body.decision.data_quality_status : mode === 'intel-bandar' ? (body.intel.status || null) : null;
 
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
@@ -570,12 +663,18 @@ export async function handleAnalyzePost(
     ? buildRadarPrompt(body.radar, body?.question)
     : mode === 'intel-bandar'
       ? buildBandarIntelPrompt(body.intel, body?.question, { decision: body?.decision, layer2: body?.layer2 })
-      : buildAnalysisPrompt(body.decision, body?.question, body?.layer2, body?.intel);
+      : mode === 'conglomerate'
+        ? buildConglomeratePrompt(body.conglomerates, body?.dataAsOf, body?.question)
+        : mode === 'broker-pnl'
+          ? buildBrokerPnlPrompt(body.ticker, body.pnl, body?.question)
+          : buildAnalysisPrompt(body.decision, body?.question, body?.layer2, body?.intel);
   const systemInstruction = mode === 'radar'
     ? RADAR_SYSTEM_INSTRUCTION
     : mode === 'intel-bandar'
       ? BANDAR_INTEL_SYSTEM_INSTRUCTION
-      : SYSTEM_INSTRUCTION;
+      : mode === 'conglomerate'
+        ? CONGLOMERATE_SYSTEM_INSTRUCTION
+        : SYSTEM_INSTRUCTION;
 
   const invoke = createInteraction || (async ({ model, attemptTimeoutMs }) => {
     const ai = new GoogleGenAI({
@@ -597,7 +696,7 @@ export async function handleAnalyzePost(
             input,
             store: false,
             generation_config: {
-              max_output_tokens: 750,
+              max_output_tokens: 1100,
               ...(useLowThinking ? { thinking_level: 'low' } : {}),
             },
           },

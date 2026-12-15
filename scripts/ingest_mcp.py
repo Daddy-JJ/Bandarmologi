@@ -391,6 +391,9 @@ def main() -> None:
             t_lokal_buy = safe_call('scan_broker_flow_tick', {'date': full_tick_date, 'group': 'lokal', 'sort': 'net_buy', 'limit': 60})
             if t_lokal_buy and isinstance(t_lokal_buy.get('data'), list):
                 scans['tickLokalBuy'] = t_lokal_buy['data']
+            t_lokal_sell = safe_call('scan_broker_flow_tick', {'date': full_tick_date, 'group': 'lokal', 'sort': 'net_sell', 'limit': 60})
+            if t_lokal_sell and isinstance(t_lokal_sell.get('data'), list):
+                scans['tickLokalSell'] = t_lokal_sell['data']
 
             broker_scans = scans.setdefault('brokerScans', {})
             for bcode in (universe.get('watchBrokers') or [])[: max(0, args.include_broker_scans)]:

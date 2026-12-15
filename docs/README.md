@@ -11,6 +11,7 @@
 | [Database spec](database-spec.md) | Penyimpanan berbasis file dan model target |
 | [API spec](api-spec.md) | Kontrak snapshot dan kompatibilitas |
 | [Business rules](business-rules.md) | Perhitungan, hard gates, dan pengendalian risiko |
+| [Bandarmology 101](bandarmology-101.md) | Konsep domain dasar (DataSahamID): broksum -F/-D, kepemilikan, foreign flow, mark up/down |
 | [Adimology target engine](adimology.md) | Rumus target harga bandar, kekuatan broker, hit rate, validasi edge |
 | [Implementation plan](implementation-plan.md) | Urutan tiket, pengujian, dan handoff |
 

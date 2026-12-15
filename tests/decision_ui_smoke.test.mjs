@@ -5,9 +5,13 @@ import test from 'node:test';
 
 import {
   buildCalendarSeries,
+  buildCandleChartModel,
+  buildCompositeOverlay,
   buildDecisionConfluenceSummary,
+  buildDominanceSpans,
   buildLadderPoints,
   buildUnifiedPriceMap,
+  filterPnlRows,
   formatDeterministicMemo,
   groupRequiredConfirmations,
   groupTickersByRating,
@@ -183,4 +187,54 @@ test('buildUnifiedPriceMap and formatDeterministicMemo render price track and co
   const src = fs.readFileSync(path.resolve('assets/js/decision.js'), 'utf8');
   assert.match(src, /btn\.setAttribute\('aria-label', bm\.tooltip\)/);
   assert.match(src, /trackWrap\.setAttribute\('aria-hidden', 'true'\)/);
+});
+
+test('buildDominanceSpans groups contiguous FOREIGN/DOMESTIC/NETRAL/UNAVAILABLE regimes cleanly', () => {
+  const cal = {
+    dates: ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07', '2026-12-08'],
+    brokers: [],
+    rows: [],
+    dominance: [
+      { r: 'NETRAL', f: 1e9, p: 1.5 },
+      { r: 'FOREIGN', f: 20e9, p: 18.2 },
+      { r: 'FOREIGN', f: 15e9, p: 14.0 },
+      { r: 'DOMESTIC', f: -12e9, p: -11.4 },
+      { r: 'DOMESTIC', f: -9e9, p: -8.1 },
+      { r: null, f: null, p: null, why: 'no_foreign_flow' },
+    ],
+  };
+  const { points, spans, summary } = buildDominanceSpans(cal);
+  assert.equal(points.length, 6);
+  assert.equal(spans.length, 4);
+  assert.deepEqual(spans.map((s) => [s.regime, s.startIdx, s.endIdx, s.count]), [
+    ['NETRAL', 0, 0, 1],
+    ['FOREIGN', 1, 2, 2],
+    ['DOMESTIC', 3, 4, 2],
+    ['UNAVAILABLE', 5, 5, 1],
+  ]);
+  assert.deepEqual(summary, { FOREIGN: 2, DOMESTIC: 2, NETRAL: 1, UNAVAILABLE: 1 });
+});
+
+test('buildCandleChartModel, buildCompositeOverlay (+ Gabungkan), and filterPnlRows work on broker_pnl snapshot', () => {
+  const pnlPath = path.resolve('data/broker_pnl.json');
+  const pnlData = JSON.parse(fs.readFileSync(pnlPath, 'utf8'));
+  const bbca = pnlData.tickers.BBCA;
+  assert.ok(bbca && bbca.candles.length >= 60);
+
+  const model1M = buildCandleChartModel(bbca.candles, 21);
+  assert.equal(model1M.bars.length, 21);
+  assert.ok(model1M.domSpans.length >= 1);
+
+  const codes = bbca.brokerSeries.brokers.slice(0, 2).map((b) => b.code);
+  const separate = buildCompositeOverlay(model1M.bars, bbca.candles.length, bbca.brokerSeries, codes, false);
+  assert.equal(separate.length, codes.length);
+  const combined = buildCompositeOverlay(model1M.bars, bbca.candles.length, bbca.brokerSeries, codes, true);
+  assert.equal(combined.length, 1);
+  assert.match(combined[0].code, /^GABUNGAN/);
+
+  const w1 = bbca.pnl.windows['1D'];
+  const allPnl = filterPnlRows(w1, 'ALL');
+  assert.ok(allPnl.active.length >= 1);
+  const fOnly = filterPnlRows(w1, 'FOREIGN');
+  assert.ok(fOnly.active.every((r) => r.origin === 'foreign'));
 });

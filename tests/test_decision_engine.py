@@ -3,7 +3,7 @@ from datetime import date, timedelta
 import unittest
 
 from scripts.decision_contract import validate_snapshot
-from scripts.decision_engine import evaluate
+from scripts.decision_engine import build_market_dominance_series, evaluate
 
 
 def bar(d, o, h, l, c, v=1000):
@@ -245,6 +245,34 @@ def test_low_rr_one_day_spike_and_tick_boundaries():
 def load_tests(loader, tests, pattern):
     import unittest
     return unittest.TestSuite(unittest.FunctionTestCase(fn) for name,fn in globals().items() if name.startswith('test_'))
+
+
+def test_market_dominance_series_classification_and_missing():
+    days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07']
+    bars = {
+        '2026-12-01': {'date': '2026-12-01', 'tradeValue': 100_000_000_000},
+        '2026-12-02': {'date': '2026-12-02', 'tradeValue': 100_000_000_000},
+        '2026-12-03': {'date': '2026-12-03', 'tradeValue': 100_000_000_000},
+        '2026-12-04': {'date': '2026-12-04', 'tradeValue': 0},
+    }
+    foreign = {
+        '2026-12-01': 12_000_000_000,   # +12.0% -> FOREIGN
+        '2026-12-02': -8_500_000_000,   # -8.5%  -> DOMESTIC
+        '2026-12-03': 3_200_000_000,    # +3.2%  -> NETRAL (< 5%)
+        '2026-12-04': 5_000_000_000,    # turnover 0 -> None + reason
+    }
+    series = build_market_dominance_series(days, bars, foreign)
+    assert len(series) == 5
+    assert series[0] == {'r': 'FOREIGN', 'f': 12_000_000_000, 'p': 12.0}
+    assert series[1] == {'r': 'DOMESTIC', 'f': -8_500_000_000, 'p': -8.5}
+    assert series[2] == {'r': 'NETRAL', 'f': 3_200_000_000, 'p': 3.2}
+    assert series[3]['r'] is None and series[3]['why'] == 'no_turnover'
+    assert series[4]['r'] is None and series[4]['why'] == 'no_foreign_flow'
+
+    with open('data/decisions.json', 'r', encoding='utf-8') as f:
+        live = json.load(f)
+    sample = live['decisions'][0]['calendar']
+    assert 'dominance' in sample and len(sample['dominance']) == len(sample['dates'])
 
 
 if __name__ == '__main__':
