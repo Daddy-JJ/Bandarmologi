@@ -645,7 +645,54 @@
 
 @media (max-width: 760px) {
   .intel-filters,
-  .intel-detail-grid {
+  .intel-detail-grid,
+  .screener-defs {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---------- Fase 3: Screener Terpadu Definitions, Intent Presets & Mode Switch ---------- */
+.screener-defs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.screener-def-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-card);
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--color-muted-foreground);
+}
+.screener-def-card b {
+  display: block;
+  color: var(--color-foreground);
+  font-size: 12.5px;
+  margin-bottom: 3px;
+}
+.intent-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.intent-btn {
+  min-height: 32px;
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+  color: var(--color-muted-foreground);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.intent-btn:hover,
+.intent-btn[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  color: var(--color-foreground);
+  background: color-mix(in srgb, var(--color-accent) 16%, var(--color-card));
 }

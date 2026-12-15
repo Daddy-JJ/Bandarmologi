@@ -253,6 +253,16 @@ export function filterIntelItems(items, filters = {}) {
       if (filters.universe === 'dynamic' && !item.isRadarDynamic) return false;
     }
 
+    if (filters.intentPreset && filters.intentPreset !== 'all') {
+      if (filters.intentPreset === 'confluence2x' && !item.confluence2x?.valid) return false;
+      if (filters.intentPreset === 'acc_accel' && !(item.status === 'ok' && item.flowPulse?.phase === 'ACCELERATING')) return false;
+      if (filters.intentPreset === 'near_cost' && item.positionContext?.costZone !== 'IDEAL_NEAR_COST') return false;
+      if (filters.intentPreset === 'divergence_warn') {
+        const fl = new Set(item.flags || []);
+        if (!fl.has('FLOW_TAPE_DIVERGENCE') && !fl.has('HIGH_CHURN_LOW_PURITY') && item.flowPulse?.phase !== 'REVERSING') return false;
+      }
+    }
+
     if (q) {
       const leader = item.campaign?.leader?.brokerCode || '';
       const cand = item.campaign?.leaderCandidate?.brokerCode || '';
@@ -343,9 +353,15 @@ export function initIntelBandarPage() {
 
   let payload = null;
   let activeTicker = null;
+  let activeIntent = 'all';
+  let activeViewMode = 'summary';
   const decisionByTicker = new Map();
   const layer2ByTicker = new Map();
   let layer2Sources = null;
+  const intentWrap = document.getElementById('intel-intent-presets');
+  const viewModeWrap = document.getElementById('intel-view-mode');
+  const defsWrap = document.getElementById('intel-screener-defs');
+  const tableHeadRow = document.querySelector('#intel-table thead tr');
 
   function setMenu(open) {
     if (!sidebar || !scrim || !menuBtn) return;
@@ -399,7 +415,10 @@ export function initIntelBandarPage() {
     const lotSharePct = ctx.leaderLotShare != null ? `${num(ctx.leaderLotShare * 100, 2)}%` : ctx.candidateLotShare != null ? `${num(ctx.candidateLotShare * 100, 2)}%` : '—';
     const valSharePct = ctx.leaderValueShare != null ? `${num(ctx.leaderValueShare * 100, 2)}%` : '—';
 
-    detailTitle.innerHTML = `${esc(item.ticker)} — Peta Posisi &amp; Proyeksi ${badge(stMeta.label, stMeta.tone)}`;
+    const confPill = item.confluence2x?.valid
+      ? ` <span class="conf-2x-pill ${item.confluence2x.tier === 'WATCH' ? 'is-watch' : ''}" title="Lolos Radar Smart Money + Akumulator Valid 21D Intel Bandar">CONFLUENCE 2X</span>`
+      : '';
+    detailTitle.innerHTML = `${esc(item.ticker)} — Peta Posisi &amp; Proyeksi ${badge(stMeta.label, stMeta.tone)}${confPill}`;
     detailSub.textContent = `Close ${fmtPrice(item.lastClose)} · As Of ${item.dataAsOf || '—'} · Decision v1: Rating ${item.decisionRating || '—'} (${item.decisionAction || 'Bootstrap'})`;
     detailActions.innerHTML = `<a class="btn-ghost" href="decision.html?ticker=${encodeURIComponent(item.ticker)}">Buka Decision &amp; Rencana →</a>`;
 
@@ -511,9 +530,20 @@ export function initIntelBandarPage() {
       phase: fPhase?.value,
       position: fPos?.value,
       universe: fUniverse?.value,
+      intentPreset: activeIntent,
       query: fQuery?.value,
     });
     if (matchCountEl) matchCountEl.textContent = `${filtered.length} emiten`;
+
+    if (tableHeadRow) {
+      if (activeViewMode === 'radar') {
+        tableHeadRow.innerHTML = '<th scope="col">Emiten</th><th scope="col" class="num">Harga</th><th scope="col">Sensing Radar</th><th scope="col">OBI5 · Spread</th><th scope="col">Tick Asing %</th><th scope="col">Altman Z · PER</th><th scope="col">Akumulator 21D</th><th scope="col">Aksi</th>';
+      } else if (activeViewMode === 'bandar') {
+        tableHeadRow.innerHTML = '<th scope="col">Emiten</th><th scope="col" class="num">Harga</th><th scope="col">Akumulator 21D</th><th scope="col" class="num">Net Cost &amp; Zona</th><th scope="col">Kemurnian · Tilt</th><th scope="col">Denyut 3/5/21D</th><th scope="col" class="num">Skenario R1 – Maks</th><th scope="col">Aksi</th>';
+      } else {
+        tableHeadRow.innerHTML = '<th scope="col">Emiten</th><th scope="col" class="num">Harga</th><th scope="col">Akumulator Inti / Kandidat</th><th scope="col" class="num">Net Cost &amp; Gap</th><th scope="col">Denyut 3/5/21D</th><th scope="col">Tilt Top 5</th><th scope="col" class="num">Skenario R1 – Maks</th><th scope="col">Aksi</th>';
+      }
+    }
 
     if (!filtered.length) {
       tbody.innerHTML = `<tr><td colspan="8">
@@ -553,30 +583,67 @@ export function initIntelBandarPage() {
       const pulseCell = `<div>${badge(phMeta.label, phMeta.tone)}</div><div class="intel-cell-sub ${signCls(flow21)}">${flow21 != null ? `21S: ${fmtIDR(flow21)}` : '—'}</div>`;
 
       const tiltCell = `<div>${tiltBadge(effStrength)}</div><div class="intel-cell-sub">${esc(effStrength.sourceLabel)}</div>`;
-
-      return `<tr class="intel-row${selected ? ' is-selected' : ''}" data-ticker="${esc(item.ticker)}">
-        <td>
+      const confBadge = item.confluence2x?.valid
+        ? `<span class="conf-2x-pill ${item.confluence2x.tier === 'WATCH' ? 'is-watch' : ''}" title="Lolos Radar Smart Money & Intel Bandar 21D">2X</span>`
+        : '';
+      const l2 = layer2ByTicker.get(item.ticker);
+      const ob = l2?.orderBook;
+      const fn = l2?.fundamentals;
+      const tf = l2?.tickFlow;
+      const actionTd = `<td><div class="intel-row-actions"><button type="button" class="chip-btn" data-select="${esc(item.ticker)}">Analisa</button><a class="radar-audit-btn" href="decision.html?ticker=${encodeURIComponent(item.ticker)}">Cockpit →</a></div></td>`;
+      const tickerTd = `<td>
           <div class="ticker-cell">
             <button type="button" class="intel-ticker-btn" data-select="${esc(item.ticker)}">${esc(item.ticker)}</button>
             <div class="mini-tags">
+              ${confBadge}
               ${item.inCore15 ? '<span class="mini-pill core">Inti</span>' : ''}
               ${item.inLq45 ? '<span class="mini-pill lq45">LQ45</span>' : ''}
               ${item.decisionRating ? `<span class="mini-pill">v1:${esc(item.decisionRating)}</span>` : ''}
             </div>
           </div>
-        </td>
+        </td>`;
+
+      if (activeViewMode === 'radar') {
+        const senseTxt = item.sensingScore != null ? `${item.sensingScore}/100 · ${esc(item.sensingTag || '')}` : '—';
+        const obTxt = ob?.obi5 != null ? `${fmtPct(ob.obi5 * 100, 0)}${ob.spread_bps != null ? ` · ${num(ob.spread_bps, 0)} bps` : ''}` : '—';
+        const tfTxt = tf?.foreignNetPct != null ? fmtPct(tf.foreignNetPct, 1) : '—';
+        const fnTxt = fn?.altman_z != null ? `Z ${num(fn.altman_z, 2)} (${esc(fn.altman_zona || '—')})` : (fn?.per_ttm != null ? `PER ${num(fn.per_ttm, 1)}×` : '—');
+        return `<tr class="intel-row${selected ? ' is-selected' : ''}" data-ticker="${esc(item.ticker)}">
+          ${tickerTd}
+          <td class="num">${fmtPrice(item.lastClose)}</td>
+          <td>${senseTxt}</td>
+          <td class="${signCls(ob?.obi5)}">${obTxt}</td>
+          <td class="${signCls(tf?.foreignNetPct)}">${tfTxt}</td>
+          <td>${fnTxt}</td>
+          <td>${brokerCell}</td>
+          ${actionTd}
+        </tr>`;
+      }
+
+      if (activeViewMode === 'bandar') {
+        const purityTxt = ctx.netToGrossPurity != null ? `${num(ctx.netToGrossPurity * 100, 0)}% murni` : '—';
+        const zoneTxt = ctx.costZone ? esc(ctx.costZone.replace('_', ' ')) : '';
+        return `<tr class="intel-row${selected ? ' is-selected' : ''}" data-ticker="${esc(item.ticker)}">
+          ${tickerTd}
+          <td class="num">${fmtPrice(item.lastClose)}</td>
+          <td>${brokerCell}</td>
+          <td class="num">${costCell}${zoneTxt ? `<div class="intel-cell-sub">${zoneTxt}</div>` : ''}</td>
+          <td><div>${purityTxt}</div><div class="intel-cell-sub">${tiltBadge(effStrength)}</div></td>
+          <td>${pulseCell}</td>
+          <td class="num"><div>${esc(projTxt.headline)}</div><div class="intel-cell-sub">${esc(projTxt.sub)}</div></td>
+          ${actionTd}
+        </tr>`;
+      }
+
+      return `<tr class="intel-row${selected ? ' is-selected' : ''}" data-ticker="${esc(item.ticker)}">
+        ${tickerTd}
         <td class="num">${fmtPrice(item.lastClose)}</td>
         <td>${brokerCell}</td>
         <td class="num">${costCell}</td>
         <td>${pulseCell}</td>
         <td>${tiltCell}</td>
         <td class="num"><div>${esc(projTxt.headline)}</div><div class="intel-cell-sub">${esc(projTxt.sub)}</div></td>
-        <td>
-          <div class="intel-row-actions">
-            <button type="button" class="chip-btn" data-select="${esc(item.ticker)}">Analisa</button>
-            <a class="radar-audit-btn" href="decision.html?ticker=${encodeURIComponent(item.ticker)}">v1 →</a>
-          </div>
-        </td>
+        ${actionTd}
       </tr>`;
     }).join('');
   }
@@ -588,6 +655,12 @@ export function initIntelBandarPage() {
       if (fPos) fPos.value = 'all';
       if (fUniverse) fUniverse.value = 'all';
       if (fQuery) fQuery.value = '';
+      activeIntent = 'all';
+      if (intentWrap) {
+        for (const b of intentWrap.querySelectorAll('.intent-btn')) {
+          b.setAttribute('aria-pressed', String(b.dataset.intent === 'all'));
+        }
+      }
       renderTable();
       return;
     }
@@ -606,6 +679,26 @@ export function initIntelBandarPage() {
     elFilter?.addEventListener('change', renderTable);
   }
   fQuery?.addEventListener('input', renderTable);
+
+  intentWrap?.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('button[data-intent]');
+    if (!btn) return;
+    activeIntent = btn.dataset.intent || 'all';
+    for (const b of intentWrap.querySelectorAll('.intent-btn')) {
+      b.setAttribute('aria-pressed', String(b === btn));
+    }
+    renderTable();
+  });
+
+  viewModeWrap?.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('button[data-view]');
+    if (!btn) return;
+    activeViewMode = btn.dataset.view || 'summary';
+    for (const b of viewModeWrap.querySelectorAll('button[data-view]')) {
+      b.setAttribute('aria-pressed', String(b === btn));
+    }
+    renderTable();
+  });
 
   aiPresets?.addEventListener('click', (e) => {
     const chip = e.target.closest?.('button[data-ai-question]');
@@ -671,6 +764,14 @@ export function initIntelBandarPage() {
         guardrailEl.innerHTML = `<b>Guardrail Intel Bandar:</b> ${esc(payload.guardrail)} <span style="margin-left:8px">${brokerLegendHtml()}</span>`;
       } else if (guardrailEl) {
         guardrailEl.insertAdjacentHTML('beforeend', ` <span style="margin-left:8px">${brokerLegendHtml()}</span>`);
+      }
+      if (defsWrap && payload.screenerDefinitions) {
+        const sd = payload.screenerDefinitions;
+        defsWrap.innerHTML = `
+          <div class="screener-def-card"><b>Radar Smart Money</b>${esc(sd.radarSmartMoney)}</div>
+          <div class="screener-def-card"><b>Intel Bandar (21 Sesi)</b>${esc(sd.intelBandar)}</div>
+          <div class="screener-def-card"><b>Notasi Konfluensi 2x</b>${esc(sd.confluence2x)}</div>
+        `;
       }
       if (decResp && decResp.ok) {
         const decData = await decResp.json().catch(() => null);

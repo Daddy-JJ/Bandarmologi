@@ -7,6 +7,8 @@ import {
   buildCalendarSeries,
   buildDecisionConfluenceSummary,
   buildLadderPoints,
+  buildUnifiedPriceMap,
+  formatDeterministicMemo,
   groupRequiredConfirmations,
   groupTickersByRating,
   mergeFlowNodes,
@@ -155,4 +157,30 @@ test('buildDecisionConfluenceSummary links Decision v1 with Intel Bandar 21D & L
   assert.match(js, /getBrokerMeta/);
   assert.match(js, /renderAiMarkdown/);
   assert.match(js, /brokerLegendNode|brokerLegendHtml/);
+});
+
+test('buildUnifiedPriceMap and formatDeterministicMemo render price track and copyable Python memo even without Rating A plan', () => {
+  const asii = snapshot.decisions.find((d) => d.ticker === 'ASII');
+  const intelSnap = JSON.parse(fs.readFileSync(path.resolve('data/bandar_intel.json'), 'utf8'));
+  const asiiIntel = intelSnap.items.find((x) => x.ticker === 'ASII');
+
+  const pmap = buildUnifiedPriceMap(asii, asiiIntel);
+  assert.ok(pmap && Array.isArray(pmap.markers) && pmap.markers.length >= 2);
+  assert.ok(pmap.markers.some((m) => m.key === 'close'));
+  assert.ok(pmap.markers.some((m) => m.key === 'bandarCost'));
+  for (const m of pmap.markers) {
+    assert.ok(m.xPct >= 4 && m.xPct <= 96, `Marker ${m.key} xPct=${m.xPct} must be within track bounds`);
+  }
+  assert.equal(buildUnifiedPriceMap({ fact: {}, estimate: {} }, null), null);
+
+  const memo = formatDeterministicMemo(asii, asiiIntel, null, { eodDate: '2026-12-11' });
+  assert.match(memo.verdictOneLiner, /ASII/);
+  assert.ok(memo.bullFacts.length >= 1);
+  assert.ok(memo.bearRisks.length >= 1);
+  assert.match(memo.markdownText, /## Memo Trading ASII/);
+  assert.match(memo.markdownText, /Invalidasi/i);
+
+  const src = fs.readFileSync(path.resolve('assets/js/decision.js'), 'utf8');
+  assert.match(src, /btn\.setAttribute\('aria-label', bm\.tooltip\)/);
+  assert.match(src, /trackWrap\.setAttribute\('aria-hidden', 'true'\)/);
 });

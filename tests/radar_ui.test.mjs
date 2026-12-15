@@ -100,4 +100,5 @@ test('radar page includes empty-state filter recovery, plain-language glossary, 
   assert.match(js, /radar-reset-filters/);
   assert.match(js, /brokerTagHtml|getBrokerMeta/);
   assert.match(js, /renderAiMarkdown/);
+  assert.match(js, /confluence2x/);
 });

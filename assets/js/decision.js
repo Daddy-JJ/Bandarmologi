@@ -234,6 +234,104 @@ export function buildCalendarSeries(cal, selectedBroker = 'ALL', unit = 'rp') {
   return { dates, brokers, matrix, points };
 }
 
+const COST_ZONE_LABEL = {
+  DISKON_UNDERWATER: 'Diskon / Underwater (< −2%)',
+  IDEAL_NEAR_COST: 'Ideal Dekat Modal (−2% s.d +5%)',
+  LANJUT_TERUKUR: 'Lanjut Terukur (+5% s.d +12%)',
+  EXTENDED_RAWAN_TP: 'Extended (> +12%, rawan TP)',
+};
+
+export function buildUnifiedPriceMap(d, intelItem = null) {
+  const tp = d?.tradingPlan || null;
+  const leader = intelItem?.campaign?.leader || intelItem?.campaign?.leaderCandidate || null;
+  const ctx = intelItem?.positionContext || {};
+  const proj = intelItem?.projection || {};
+
+  const rawPoints = [
+    { key: 'sl', label: 'Stop Loss', price: tp?.stopLoss?.price ?? null, pinCls: 'pin-sl' },
+    { key: 'bandarCost', label: leader ? `Modal ${leader.brokerCode}` : 'Modal 21D', price: leader?.netCost ?? d?.estimate?.netCost21 ?? null, pinCls: 'pin-cost' },
+    { key: 'entry', label: 'Entry Zone', price: tp?.entryZone?.low ?? null, pinCls: 'pin-entry' },
+    { key: 'close', label: 'Close', price: d?.fact?.lastClose ?? intelItem?.lastClose ?? null, pinCls: 'pin-close' },
+    { key: 'supply', label: 'Ref. Suplai', price: ctx.nearestSupplyReference ?? null, pinCls: 'pin-supply' },
+    { key: 'r1', label: 'Skenario R1', price: proj.valid ? proj.r1 : null, pinCls: 'pin-r1' },
+    { key: 'tp1', label: 'TP1', price: tp?.tp1?.price ?? null, pinCls: 'pin-tp' },
+    { key: 'tp2', label: 'TP2', price: tp?.tp2?.price ?? null, pinCls: 'pin-tp' },
+  ].filter((p) => typeof p.price === 'number' && Number.isFinite(p.price) && p.price > 0);
+
+  if (rawPoints.length < 2) return null;
+  const minPrice = Math.min(...rawPoints.map((p) => p.price));
+  const maxPrice = Math.max(...rawPoints.map((p) => p.price));
+  const span = Math.max(1, maxPrice - minPrice);
+
+  const markers = rawPoints
+    .map((p) => ({
+      ...p,
+      xPct: Number((4 + ((p.price - minPrice) / span) * 92).toFixed(2)),
+    }))
+    .sort((a, b) => a.price - b.price);
+
+  return {
+    minPrice,
+    maxPrice,
+    costZone: ctx.costZone || null,
+    costZoneLabel: COST_ZONE_LABEL[ctx.costZone] || null,
+    markers,
+  };
+}
+
+export function formatDeterministicMemo(d, intelItem = null, layer2Entry = null, sources = null) {
+  const ticker = d?.ticker || intelItem?.ticker || '—';
+  const rep = intelItem?.reportSummary || null;
+  const verdictOneLiner = rep?.verdictOneLiner
+    || `${ticker}: Rating ${d?.rating || 'D'} (${DECISION_LABELS[d?.decision] ?? d?.decision ?? 'WAIT_AND_SEE'}) · Data per ${d?.data_as_of || '—'}.`;
+  const bullFacts = Array.isArray(rep?.bullFacts) && rep.bullFacts.length
+    ? rep.bullFacts
+    : (d?.opinion?.phaseEvidence?.length ? d.opinion.phaseEvidence.slice(0, 3) : ['Belum ada bukti akumulasi multi-sesi yang terkonfirmasi.']);
+  const bearRisks = Array.isArray(rep?.bearRisks) && rep.bearRisks.length
+    ? rep.bearRisks
+    : [d?.whyNotBuyNow || 'Patuhi batas risiko & konfirmasi sebelum bertindak.'];
+  const executionChecklist = Array.isArray(rep?.executionChecklist) && rep.executionChecklist.length
+    ? rep.executionChecklist
+    : (Array.isArray(d?.requiredConfirmation) && d.requiredConfirmation.length ? d.requiredConfirmation.slice(0, 3) : ['Tunggu pembaruan EOD berikutnya.']);
+  const invalidationRule = rep?.invalidationRule
+    || d?.invalidationConditions?.[0]
+    || 'Batal skenario bila close menembus support atau terjadi distribusi beruntun.';
+
+  const prov = rep?.provenance || {};
+  const eodDate = prov.eodDate || d?.data_as_of || sources?.eodDate || '—';
+  const obDate = prov.orderbookDate || layer2Entry?.orderBook?.trade_date || sources?.orderbookDate || '—';
+  const fundDate = prov.fundamentalsDate || String(layer2Entry?.fundamentals?.fetched_at || sources?.fundamentalsDate || '—').slice(0, 10);
+
+  const mdLines = [
+    `## Memo Trading ${ticker} (${eodDate})`,
+    '',
+    `**Ringkasan:** ${verdictOneLiner}`,
+    '',
+    '### Bukti Pendukung',
+    ...bullFacts.map((x) => `- ${x}`),
+    '',
+    '### Risiko & Blocker',
+    ...bearRisks.map((x) => `- ${x}`),
+    '',
+    '### Checklist Sebelum Eksekusi',
+    ...executionChecklist.map((x) => `- [ ] ${x}`),
+    '',
+    `**Invalidasi:** ${invalidationRule}`,
+    `_Sumber: EOD ${eodDate} · OrderBook ${obDate} · Fundamental ${fundDate}_`,
+  ];
+
+  return {
+    ticker,
+    verdictOneLiner,
+    bullFacts,
+    bearRisks,
+    executionChecklist,
+    invalidationRule,
+    provenanceText: `EOD ${eodDate} · OB ${obDate} · Fund ${fundDate}`,
+    markdownText: mdLines.join('\n'),
+  };
+}
+
 function fmtNumId(v, digits = 1) {
   return typeof v === 'number' && Number.isFinite(v)
     ? v.toLocaleString('id-ID', { minimumFractionDigits: digits, maximumFractionDigits: digits })
@@ -1001,6 +1099,7 @@ function brokerCalendarSection(cal) {
       const btn = el('button', null, `quick-chip ${bm.colorClass}`);
       btn.type = 'button';
       btn.title = bm.tooltip;
+      btn.setAttribute('aria-label', bm.tooltip);
       btn.setAttribute('aria-pressed', String(selectedBroker === b));
       const dot = el('i', null, 'brk-dot');
       dot.setAttribute('aria-hidden', 'true');
@@ -1619,11 +1718,17 @@ function confluenceSummarySection(d, intelItem, layer2Entry, sources) {
 
   const head = el('div', null, 'takeaway-head');
   const left = el('div', null, 'takeaway-head-left');
-  left.append(el('h3', 'Intisari Eksekusi & Konfluensi 3 Lapis', 'takeaway-title'));
+  left.append(el('h2', 'Intisari Eksekusi & Konfluensi 3 Lapis', 'takeaway-title'));
   const badgeToneMap = { good: 'PASS', warn: 'WARN', bad: 'FAIL', unavail: 'UNAVAILABLE' };
   const pill = badge(badgeToneMap[s.postureTone] || 'UNAVAILABLE');
   pill.lastChild.textContent = s.postureBadge;
   left.append(pill);
+
+  if (intelItem?.confluence2x?.valid) {
+    const c2 = el('span', intelItem.confluence2x.label || 'Konfluensi 2x', `conf-2x-pill ${intelItem.confluence2x.tier === 'WATCH' ? 'is-watch' : ''}`);
+    c2.title = 'Emiten lolos Radar Smart Money sekaligus memiliki Akumulator Inti Valid 21D di Intel Bandar';
+    left.append(c2);
+  }
 
   const link = el('a', 'Analisa 21D di Intel Bandar →', 'takeaway-link-btn');
   link.href = s.intelHref;
@@ -1633,13 +1738,13 @@ function confluenceSummarySection(d, intelItem, layer2Entry, sources) {
 
   const grid = el('div', null, 'takeaway-grid');
   const colFor = el('div', null, 'takeaway-col');
-  colFor.append(el('h4', 'Bukti Pendukung (Terukur)'));
+  colFor.append(el('h3', 'Bukti Pendukung (Terukur)'));
   const ulFor = el('ul');
   for (const item of s.evidenceFor) ulFor.append(el('li', item));
   colFor.append(ulFor);
 
   const colRisk = el('div', null, 'takeaway-col');
-  colRisk.append(el('h4', 'Blocker, Risiko & Celah Data'));
+  colRisk.append(el('h3', 'Blocker, Risiko & Celah Data'));
   const ulRisk = el('ul');
   for (const item of s.blockersAndRisks) ulRisk.append(el('li', item));
   colRisk.append(ulRisk);
@@ -1653,6 +1758,86 @@ function confluenceSummarySection(d, intelItem, layer2Entry, sources) {
 
   box.append(head, sub, grid, foot);
   return box;
+}
+
+function unifiedPriceMapSection(d, intelItem) {
+  const map = buildUnifiedPriceMap(d, intelItem);
+  if (!map) return el('div');
+
+  const card = el('section', null, 'price-map-card');
+  card.setAttribute('aria-label', 'Peta Harga Bandar dan Level Eksekusi');
+
+  const head = el('div', null, 'price-map-head');
+  head.append(el('h2', 'Peta Harga Terpadu — Modal Bandar vs Pasar & Level Kunci'));
+  if (map.costZoneLabel) {
+    const tone = map.costZone === 'IDEAL_NEAR_COST' ? 'good' : map.costZone === 'DISKON_UNDERWATER' ? 'bad' : 'wait';
+    const zBadge = el('span', map.costZoneLabel, `badge ${tone}`);
+    head.append(zBadge);
+  }
+
+  const trackWrap = el('div', null, 'price-map-track-wrap');
+  trackWrap.setAttribute('aria-hidden', 'true');
+  const track = el('div', null, 'price-map-track');
+  for (const m of map.markers) {
+    const pin = el('span', null, `price-map-pin ${m.pinCls}`);
+    pin.style.left = `${m.xPct}%`;
+    pin.title = `${m.label}: ${fmtPrice(m.price)}`;
+    track.append(pin);
+  }
+  trackWrap.append(track);
+
+  const legend = el('div', null, 'price-map-legend');
+  for (const m of map.markers) {
+    const chip = el('span', null, 'price-map-chip');
+    const dot = el('i', null, `price-map-dot ${m.pinCls}`);
+    dot.setAttribute('aria-hidden', 'true');
+    chip.append(dot, document.createTextNode(`${m.label}: `), el('strong', fmtPrice(m.price)));
+    legend.append(chip);
+  }
+
+  card.append(head, trackWrap, legend);
+  return card;
+}
+
+function deterministicMemoSection(d, intelItem, layer2Entry, sources) {
+  const memo = formatDeterministicMemo(d, intelItem, layer2Entry, sources);
+  const copyBtn = el('button', 'Salin Memo Trading', 'memo-copy-btn');
+  copyBtn.type = 'button';
+  copyBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(memo.markdownText);
+      copyBtn.textContent = 'Tersalin ✓';
+      setTimeout(() => { copyBtn.textContent = 'Salin Memo Trading'; }, 1800);
+    } catch {
+      copyBtn.textContent = 'Gagal menyalin';
+    }
+  });
+
+  const verdictP = el('p', memo.verdictOneLiner, 'takeaway-sub');
+  const grid = el('div', null, 'memo-grid');
+
+  const mkCol = (title, items) => {
+    const c = el('div', null, 'memo-card');
+    c.append(el('h3', title));
+    const ul = el('ul');
+    items.forEach((it) => ul.append(el('li', it)));
+    c.append(ul);
+    return c;
+  };
+
+  grid.append(
+    mkCol('Fakta & Bukti Pendukung', memo.bullFacts),
+    mkCol('Risiko & Blocker Utama', memo.bearRisks),
+    mkCol('Checklist Sebelum Entry', memo.executionChecklist),
+    mkCol('Aturan Batal & Sumber Data', [memo.invalidationRule, `Provenance: ${memo.provenanceText}`]),
+  );
+
+  const body = el('div');
+  body.append(verdictP, grid);
+  const sec = panel('Delivery Report — Memo Eksekusi Deterministik', { tag: 'FAKTA', hint: '100% Python · Tanpa AI' }, body);
+  const head = sec.querySelector('.panel-head');
+  if (head) head.append(copyBtn);
+  return sec;
 }
 
 function aiAnalystSection(d, isStale, layer2Entry, intelItem = null) {
@@ -1880,12 +2065,14 @@ function initDecisionPage() {
     reportEl.replaceChildren(
       stock,
       confluenceSummarySection(d, intelItem, l2Entry, sources),
+      unifiedPriceMapSection(d, intelItem),
       flowDecisionSection(d),
       planSection(d, isStale),
       evidenceRiskSection(d),
       layer2ContextSection(d.ticker, l2Entry, sources),
       brokerCalendarSection(d.calendar),
       fold(campaignsSection(d.campaigns), 'Bandingkan jendela 5 / 10 / 21 / 63 sesi', true),
+      deterministicMemoSection(d, intelItem, l2Entry, sources),
       aiAnalystSection(d, isStale, l2Entry, intelItem),
       fold(basisPanel, 'Fakta mentah, estimasi & komponen skor', false),
     );
@@ -1968,7 +2155,9 @@ function initDecisionPage() {
     reportEl.replaceChildren(
       stock,
       confluenceSummarySection(synthDecision, intelItem, l2Entry, sources),
+      unifiedPriceMapSection(synthDecision, intelItem),
       layer2ContextSection(ticker, l2Entry, sources),
+      deterministicMemoSection(synthDecision, intelItem, l2Entry, sources),
       aiAnalystSection(synthDecision, false, l2Entry, intelItem),
     );
     setStatus(

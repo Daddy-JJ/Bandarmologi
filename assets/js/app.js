@@ -12,6 +12,7 @@ const state = {
   data: null,
   decisions: new Map(),
   decisionMeta: null,
+  intel: null,
   route: "ringkasan",
   pair: null,
   drawerTrigger: null,
@@ -44,9 +45,10 @@ async function boot() {
   }
 
   try {
-    const [dashRes, decRes] = await Promise.allSettled([
+    const [dashRes, decRes, intelRes] = await Promise.allSettled([
       fetch("data/dashboard.json", { cache: "no-cache" }),
       fetch("data/decisions.json", { cache: "no-cache" }),
+      fetch("data/bandar_intel.json", { cache: "no-cache" }),
     ]);
     if (dashRes.status !== "fulfilled" || !dashRes.value.ok) {
       const code = dashRes.status === "fulfilled" ? `HTTP ${dashRes.value.status}` : dashRes.reason?.message || "Gagal memuat";
@@ -59,6 +61,9 @@ async function boot() {
         state.decisionMeta = decPayload;
         state.decisions = new Map(decPayload.decisions.filter((d) => d?.ticker).map((d) => [d.ticker, d]));
       }
+    }
+    if (intelRes.status === "fulfilled" && intelRes.value.ok) {
+      state.intel = await intelRes.value.json().catch(() => null);
     }
   } catch (err) {
     $("#view").innerHTML = `<div class="panel"><div class="panel-body">
@@ -78,9 +83,9 @@ async function boot() {
   $("#side-asof").textContent = `Data per ${m.dataAsOf}${anyStale ? " (histori)" : ""}`;
   $("#stamp-date").textContent = anyStale ? `${m.dataAsOf} · Histori` : m.dataAsOf;
   $("#stamp").classList.toggle("is-stale", anyStale);
-  $("#count-cal").textContent = state.data.pairs.length;
-  $("#count-camp").textContent = state.data.pairs.length;
-  $("#count-serok").textContent = state.data.pairs.filter((p) => p.net24 > 0).length;
+  if ($("#count-cal")) $("#count-cal").textContent = state.data.pairs.length;
+  if ($("#count-camp")) $("#count-camp").textContent = state.data.pairs.length;
+  if ($("#count-serok")) $("#count-serok").textContent = state.data.pairs.filter((p) => p.net24 > 0).length;
   const aCount = decItems.filter((d) => d.rating === "A").length;
   const bCount = decItems.filter((d) => d.rating === "B").length;
   const planBadge = $("#count-plan");
@@ -408,7 +413,43 @@ function viewRingkasan() {
     )
     .join("");
 
+  const intelItems = state.intel?.items || [];
+  const confItems = intelItems.filter((x) => x.confluence2x?.valid || x.decisionRating === "A" || x.decisionRating === "B").slice(0, 4);
+  const nearCostItems = intelItems.filter((x) => x.status === "ok" && x.positionContext?.costZone === "IDEAL_NEAR_COST").slice(0, 4);
+  const warnItems = intelItems.filter((x) => (x.flags || []).includes("FLOW_TAPE_DIVERGENCE") || x.flowPulse?.phase === "REVERSING").slice(0, 4);
+
+  const renderBriefRows = (rows, emptyTxt, metricFn) => rows.length
+    ? `<div class="brief-list">${rows.map((r) => `<a class="brief-row" href="decision.html?ticker=${encodeURIComponent(r.ticker)}"><span class="brief-tick">${esc(r.ticker)}</span><span class="mut">${esc(metricFn(r))}</span></a>`).join("")}</div>`
+    : `<div class="mut" style="font-size:12px">${esc(emptyTxt)}</div>`;
+
+  const dailyBriefHtml = intelItems.length
+    ? `<section class="daily-brief" id="daily-brief" aria-labelledby="daily-brief-heading">
+        <div class="sec-head" style="margin-bottom:8px">
+          <h2 id="daily-brief-heading">Daily Action Brief</h2>
+          <span class="hint">fokus prioritas hari ini</span>
+        </div>
+        <div class="brief-grid">
+          <div class="brief-card">
+            <h3>Konfluensi 2x &amp; Pantau Ketat</h3>
+            <div class="brief-sub">Lolos Radar + Intel Bandar 21D atau Rating A/B</div>
+            ${renderBriefRows(confItems, "Belum ada konfluensi kuat hari ini.", (r) => `${r.confluence2x?.valid ? "2X" : `Rating ${r.decisionRating || "—"}`} · ${r.campaign?.leader?.brokerCode || "—"}`)}
+          </div>
+          <div class="brief-card is-warn">
+            <h3>Dekat Modal Bandar</h3>
+            <div class="brief-sub">Posisi harga −2% s.d +5% dari estimasi cost 21D</div>
+            ${renderBriefRows(nearCostItems, "Tidak ada yang di zona ideal modal saat ini.", (r) => `${r.campaign?.leader?.brokerCode || "—"} · ${pct(r.positionContext?.costGapPct, 1)}`)}
+          </div>
+          <div class="brief-card is-bad">
+            <h3>Waspada Divergensi / Reversing</h3>
+            <div class="brief-sub">Arus broksum vs Tape/Order Book berlawanan</div>
+            ${renderBriefRows(warnItems, "Tidak ada divergensi keras terdeteksi.", (r) => (r.flags || []).includes("FLOW_TAPE_DIVERGENCE") ? "Divergensi OB/Tick" : "Arus Reversing")}
+          </div>
+        </div>
+      </section>`
+    : "";
+
   return `
+  ${dailyBriefHtml}
   ${kpis}
 
   <div class="grid-2" style="margin-top:14px">

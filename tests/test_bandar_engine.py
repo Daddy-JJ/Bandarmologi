@@ -175,6 +175,60 @@ class TestBandarEngine(unittest.TestCase):
         self.assertEqual(hr['sampleSize'], 0)
         self.assertEqual(hr['records'][0]['status'], 'open')
 
+    def test_purity_cost_zone_divergence_and_confluence_report(self) -> None:
+        import bandar_engine  # noqa: PLC0415
+
+        self.assertEqual(bandar_engine.classify_cost_zone(-3.5), 'DISKON_UNDERWATER')
+        self.assertEqual(bandar_engine.classify_cost_zone(1.8), 'IDEAL_NEAR_COST')
+        self.assertEqual(bandar_engine.classify_cost_zone(8.0), 'LANJUT_TERUKUR')
+        self.assertEqual(bandar_engine.classify_cost_zone(14.5), 'EXTENDED_RAWAN_TP')
+        self.assertIsNone(bandar_engine.classify_cost_zone(None))
+
+        sessions = [f'2026-11-{d:02d}' for d in range(10, 31)]
+        bars = [
+            {
+                'date': d, 'open': 1000, 'high': 1020, 'low': 980, 'close': 1010,
+                'volume': 1_000_000, 'tradeValue': 1_000_000_000,
+            }
+            for d in sessions
+        ]
+        # Moderate churn broker (buy 55jt, sell 45jt => net 10jt / gross 100jt = 10% < 15%, valid VWAP 1000 & >= 10% lot floor)
+        flows = [
+            {
+                'date': d, 'brokerCode': 'YP', 'brokerName': 'Mirae', 'brokerOrigin': 'foreign',
+                'buyValue': 55_000_000, 'sellValue': 45_000_000,
+                'buyVolume': 550, 'sellVolume': 450, 'netValue': 10_000_000,
+            }
+            for d in sessions
+        ]
+        prof = bandar_engine.evaluate_bandar_profile(ticker='CHURN', bars=bars, flows=flows, sessions=sessions, as_of=sessions[-1])
+        self.assertIn('HIGH_CHURN_LOW_PURITY', prof['flags'])
+        self.assertIsNotNone(prof['positionContext']['netToGrossPurity'])
+        self.assertLess(prof['positionContext']['netToGrossPurity'], 0.15)
+        self.assertEqual(prof['positionContext']['costZone'], 'IDEAL_NEAR_COST')
+
+        cross = bandar_engine.evaluate_cross_layer_signals(
+            {'ticker': 'CHURN', 'dataAsOf': sessions[-1], 'lastClose': 1010, **prof},
+            radar_row={
+                'sensingTag': 'STRONG_EARLY_ACC',
+                'sensingScore': 78,
+                'orderBook': {'obi5': -0.32, 'spreadBps': 75.0, 'tradeDate': sessions[-1]},
+                'tickFlow': {'foreignNetPct': -9.4, 'foreignNetRp': -12e9},
+                'fundamentals': {'altmanZ': 3.5, 'altmanZona': 'aman', 'perTtm': 8.2},
+            },
+            decision_row={
+                'rating': 'B', 'decision': 'WATCHLIST_ACTIVE',
+                'whyNotBuyNow': 'Menunggu konfirmasi breakout.',
+                'invalidationConditions': ['Close < 980'],
+            },
+        )
+        self.assertIn('FLOW_TAPE_DIVERGENCE', cross['flags'])
+        self.assertIn('LIQUIDITY_SLIPPAGE_HIGH', cross['flags'])
+        self.assertTrue(cross['confluence2x']['valid'])
+        self.assertIn(cross['confluence2x']['tier'], {'STRONG', 'WATCH'})
+        self.assertIn('verdictOneLiner', cross['reportSummary'])
+        self.assertTrue(len(cross['reportSummary']['bearRisks']) >= 1)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -30,39 +30,30 @@
     </div>
 
     <nav class="nav" id="nav">
-      <div class="nav-label">Monitor</div>
+      <div class="nav-label">Market Pulse</div>
       <a class="nav-item" href="index.html#ringkasan">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 4-6"/></svg>
-        Ringkasan
+        Ringkasan &amp; Brief
+      </a>
+      <a class="nav-item" href="index.html#asing">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/></svg>
+        Asing vs Lokal
       </a>
       <a class="nav-item" href="index.html#kalender">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
-        Kalender flow
+        Kalender Flow Inti
       </a>
-      <a class="nav-item" href="index.html#kampanye">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-        Kampanye
-      </a>
-      <a class="nav-item" href="index.html#serok">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v13M7 11l5 5 5-5"/><path d="M4 21h16"/></svg>
-        Serok di bawah
-      </a>
-      <div class="nav-label">Konfirmasi</div>
-      <a class="nav-item" href="index.html#asing">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/></svg>
-        Asing vs lokal
-      </a>
-      <div class="nav-label">Radar &amp; Screener</div>
-      <a class="nav-item" href="radar.html">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v4M12 12l6-4"/></svg>
-        Radar Smart Money
-      </a>
+      <div class="nav-label">Screener Terpadu</div>
       <a class="nav-item" href="intel-bandar.html" aria-current="page">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-        Intel Bandar
+        Screener Konfluensi
         <span class="nav-count" id="count-intel">—</span>
       </a>
-      <div class="nav-label">Decision</div>
+      <a class="nav-item" href="radar.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v4M12 12l6-4"/></svg>
+        Radar &amp; Scan Tick
+      </a>
+      <div class="nav-label">Stock Cockpit</div>
       <a class="nav-item" href="decision.html">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>
         Decision &amp; Rencana
@@ -123,17 +114,44 @@
         </div>
       </details>
 
+      <section class="screener-defs" id="intel-screener-defs" aria-label="Definisi Radar Smart Money, Intel Bandar, dan Konfluensi 2x">
+        <div class="screener-def-card">
+          <b>Radar Smart Money</b>
+          Mendeteksi akumulasi dini lintas 67+ emiten LQ45 &amp; dinamis via skor Sensing 0–100 (aliran asing harian, Order Book OBI5, Tick OFI, &amp; Altman Z).
+        </div>
+        <div class="screener-def-card">
+          <b>Intel Bandar (21 Sesi)</b>
+          Memvalidasi akumulator inti selama 21 hari bursa (porsi ≥1% volume, cakupan ≥80%, konsistensi ≥55%, kemurnian net-to-gross, denyut 3/5/21D, &amp; posisi modal).
+        </div>
+        <div class="screener-def-card">
+          <b>Notasi Konfluensi 2x</b>
+          Menandai emiten yang lolos <b>kedua screener sekaligus</b> (Sensing positif di Radar + Akumulator Inti Valid 21D di Intel Bandar) sehingga peluang lebih teruji.
+        </div>
+      </section>
+
       <section class="panel sec" aria-labelledby="intel-screener-title">
         <div class="panel-head">
           <div>
-            <h2 id="intel-screener-title">Screener Posisi &amp; Momentum Broker <span class="badge info">ESTIMASI</span></h2>
+            <h2 id="intel-screener-title">Screener Terpadu — Konfluensi &amp; Posisi Broker <span class="badge info">ESTIMASI</span></h2>
             <div class="sub" id="intel-meta-sub">Klik baris untuk membuka analisa mendalam &amp; peta skenario di bawah</div>
           </div>
           <div class="radar-actions-row">
+            <div class="cal-seg" id="intel-view-mode" role="group" aria-label="Mode kolom tabel screener">
+              <button type="button" data-view="summary" aria-pressed="true">Ringkasan 3 Lapis</button>
+              <button type="button" data-view="radar" aria-pressed="false">Radar &amp; OB</button>
+              <button type="button" data-view="bandar" aria-pressed="false">Posisi 21D</button>
+            </div>
             <span class="intel-count-pill" id="intel-match-count">0 emiten</span>
           </div>
         </div>
         <div class="panel-body">
+          <div class="intent-presets" id="intel-intent-presets" aria-label="Filter cepat berdasarkan niat trader">
+            <button type="button" class="intent-btn" data-intent="all" aria-pressed="true">Semua Terpantau</button>
+            <button type="button" class="intent-btn" data-intent="confluence2x" aria-pressed="false">Konfluensi 2x (Radar + Intel)</button>
+            <button type="button" class="intent-btn" data-intent="acc_accel" aria-pressed="false">Akumulator Valid + Akselerasi</button>
+            <button type="button" class="intent-btn" data-intent="near_cost" aria-pressed="false">Dekat Modal Bandar</button>
+            <button type="button" class="intent-btn" data-intent="divergence_warn" aria-pressed="false">Waspada Divergensi / Reversing</button>
+          </div>
           <div class="intel-filters" id="intel-filters">
             <label class="radar-field">
               <span>Status Akumulator</span>

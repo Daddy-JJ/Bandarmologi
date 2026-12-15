@@ -335,6 +335,71 @@ table.cal .c-brk.is-foreign,
   color: var(--flow-buy-ink);
 }
 
+/* ---------- Fase 3: Market Pulse Daily Action Brief ---------- */
+.daily-brief {
+  margin-bottom: 14px;
+}
+.brief-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.brief-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-card);
+  padding: 11px 13px;
+}
+.brief-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.brief-card h3::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  flex: none;
+}
+.brief-card.is-warn h3::before { background: var(--warn); }
+.brief-card.is-bad h3::before { background: var(--flow-sell); }
+.brief-sub {
+  font-size: 11.5px;
+  color: var(--color-muted-foreground);
+  margin-bottom: 8px;
+}
+.brief-list {
+  display: grid;
+  gap: 6px;
+}
+.brief-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+  font-size: 12px;
+}
+.brief-row:hover {
+  border-color: var(--color-accent);
+}
+.brief-tick {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  color: var(--flow-buy-ink);
+}
+@media (max-width: 980px) {
+  .brief-grid { grid-template-columns: 1fr; }
+}
+
 .tag {
   display: inline-block; font-family: var(--font-heading);
   font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase;

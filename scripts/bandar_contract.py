@@ -8,6 +8,8 @@ from typing import Any
 FLOW_PHASES = {'ACCELERATING', 'FADING', 'REVERSING', 'UNAVAILABLE'}
 TILT_LABELS = {'DOMINAN AKUMULASI', 'BERIMBANG', 'DOMINAN DISTRIBUSI', 'BELUM TERUKUR'}
 STATUSES = {'ok', 'no_campaign', 'insufficient_window', 'insufficient', 'bootstrap'}
+CONFLUENCE_TIERS = {'STRONG', 'WATCH', 'NONE'}
+COST_ZONES = {'DISKON_UNDERWATER', 'IDEAL_NEAR_COST', 'LANJUT_TERUKUR', 'EXTENDED_RAWAN_TP'}
 
 
 def require(ok: bool, path: str) -> None:
@@ -60,3 +62,17 @@ def validate_bandar_intel(payload: dict[str, Any]) -> None:
             strength = row.get(skey)
             if strength is not None:
                 require(strength.get('tiltLabelId') in TILT_LABELS, f'{t}.{skey}.tiltLabelId')
+        cz = (row.get('positionContext') or {}).get('costZone')
+        if cz is not None:
+            require(cz in COST_ZONES, f'{t}.positionContext.costZone')
+        conf = row.get('confluence2x')
+        require(isinstance(conf, dict) and isinstance(conf.get('valid'), bool) and conf.get('tier') in CONFLUENCE_TIERS, f'{t}.confluence2x')
+        rep = row.get('reportSummary')
+        require(
+            isinstance(rep, dict)
+            and isinstance(rep.get('verdictOneLiner'), str)
+            and isinstance(rep.get('bullFacts'), list)
+            and isinstance(rep.get('bearRisks'), list)
+            and isinstance(rep.get('executionChecklist'), list),
+            f'{t}.reportSummary',
+        )

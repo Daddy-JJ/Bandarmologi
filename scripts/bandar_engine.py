@@ -80,8 +80,32 @@ FLAG_DESCRIPTIONS_ID: dict[str, str] = {
     'PAPAN_TERM_UNAVAILABLE': 'Komponen papan absorpsi tidak tersedia karena rata-rata volume lot harian belum terukur.',
     'TOP1_SELL_EXCEEDS_TOP1_BUY': 'Nilai jual bersih broker #1 lebih besar daripada beli bersih broker #1 pada jendela 21 sesi.',
     'LIQUIDITY_BELOW_FLOOR': 'Nilai transaksi total jendela di bawah batas likuiditas minimum Rp 1 miliar.',
+    'HIGH_CHURN_LOW_PURITY': 'Rasio akumulasi bersih terhadap total transaksi (Net-to-Gross Purity) di bawah 15%; pola mengarah ke tek-tok/market-making.',
+    'FLOW_TAPE_DIVERGENCE': 'Arus broksum 21D tercatat akumulasi, namun Tape Reading Tick Asing dan/atau Order Book OBI5 menunjukkan tekanan jual.',
+    'LIQUIDITY_SLIPPAGE_HIGH': 'Spread Order Book > 60 bps atau dampak beli tinggi; biaya slippage eksekusi perlu diwaspadai.',
     'EXECUTION_EVIDENCE_UNAVAILABLE': 'Proyeksi hanya memetakan skenario absorpsi broker — keputusan entry & Stop Loss tetap tunduk pada Decision Engine v1.',
 }
+
+COST_ZONES: tuple[str, ...] = (
+    'DISKON_UNDERWATER',
+    'IDEAL_NEAR_COST',
+    'LANJUT_TERUKUR',
+    'EXTENDED_RAWAN_TP',
+)
+
+
+def classify_cost_zone(cost_gap_pct: float | None) -> str | None:
+    """Classify price position relative to 21D accumulator estimated net cost."""
+    if not _num(cost_gap_pct):
+        return None
+    gap = float(cost_gap_pct)
+    if gap < -2.0:
+        return 'DISKON_UNDERWATER'
+    if gap <= 5.0:
+        return 'IDEAL_NEAR_COST'
+    if gap <= 12.0:
+        return 'LANJUT_TERUKUR'
+    return 'EXTENDED_RAWAN_TP'
 
 
 def load_rules(config_path: Path = CONFIG_PATH) -> dict[str, Any]:
@@ -741,6 +765,11 @@ def evaluate_bandar_profile(
     cost_gap = ((last_close / evidence['netCost'] - 1.0) * 100.0) if (evidence and _num(evidence.get('netCost')) and evidence['netCost'] > 0) else None
     underwater = cost_gap is not None and cost_gap < 0.0
     extended_above_cost = cost_gap is not None and cost_gap > max_gap
+    net_to_gross_purity: float | None = None
+    if evidence and _num(evidence.get('grossValue')) and evidence['grossValue'] > 0 and _num(evidence.get('netValue')):
+        net_to_gross_purity = abs(float(evidence['netValue'])) / float(evidence['grossValue'])
+        if net_to_gross_purity < float(cfg.get('minimum_net_to_gross_purity', 0.15)):
+            flags.append('HIGH_CHURN_LOW_PURITY')
     if underwater:
         flags.append('BANDAR_UNDERWATER')
     if extended_above_cost:
@@ -837,6 +866,8 @@ def evaluate_bandar_profile(
             'underwater': underwater,
             'extendedAboveCost': extended_above_cost,
             'costGapPct': round(cost_gap, 2) if _num(cost_gap) else None,
+            'costZone': classify_cost_zone(cost_gap),
+            'netToGrossPurity': round(net_to_gross_purity, 4) if _num(net_to_gross_purity) else None,
             'leaderLotShare': round(leader_lot_share, 4) if _num(leader_lot_share) else None,
             'leaderValueShare': round(leader_val_share, 4) if _num(leader_val_share) else None,
             'candidateLotShare': round(cand_lot_share, 4) if _num(cand_lot_share) else None,
@@ -882,4 +913,162 @@ def summarize_daily_tilt(latest_trades: Sequence[Mapping[str, Any]] | None, rule
         'topSell5Rp': round(-sell5, 2) if (sellers and not incomplete) else None,
         'netTilt': round(tilt, 4) if _num(tilt) else None,
         'tiltLabelId': label,
+    }
+
+
+def _fmt_rp_short(val: float | None) -> str:
+    if not _num(val):
+        return '—'
+    v = float(val)
+    sgn = '+' if v > 0 else ('−' if v < 0 else '')
+    a = abs(v)
+    if a >= 1e12:
+        return f'{sgn}Rp {a / 1e12:.2f} T'
+    if a >= 1e9:
+        return f'{sgn}Rp {a / 1e9:.2f} M'
+    if a >= 1e6:
+        return f'{sgn}Rp {a / 1e6:.0f} jt'
+    return f'{sgn}Rp {a:,.0f}'
+
+
+def evaluate_cross_layer_signals(
+    intel_item: Mapping[str, Any],
+    radar_row: Mapping[str, Any] | None = None,
+    decision_row: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compute cross-screener 2x confluence, tape/OB divergence, liquidity flags, and deterministic delivery report."""
+    ticker = str(intel_item.get('ticker') or (decision_row or {}).get('ticker') or '—')
+    status = str(intel_item.get('status') or 'bootstrap')
+    camp = intel_item.get('campaign') or {}
+    leader = camp.get('leader')
+    cand = camp.get('leaderCandidate')
+    pulse = intel_item.get('flowPulse') or {}
+    phase = str(pulse.get('phase') or 'UNAVAILABLE')
+    ctx = intel_item.get('positionContext') or {}
+    proj = intel_item.get('projection') or {}
+
+    ob = (radar_row or {}).get('orderBook') or {}
+    tf = (radar_row or {}).get('tickFlow') or {}
+    fn = (radar_row or {}).get('fundamentals') or {}
+    sensing_tag = str((radar_row or {}).get('sensingTag') or intel_item.get('sensingTag') or '')
+    sensing_score = (radar_row or {}).get('sensingScore') if radar_row else intel_item.get('sensingScore')
+
+    flags = list(intel_item.get('flags') or [])
+
+    # 1. Cross-screener confluence (Radar Smart Money + Intel Bandar 21D)
+    radar_ok = sensing_tag in {'STRONG_EARLY_ACC', 'WATCH_SMART_MONEY'}
+    intel_ok = status == 'ok' and phase in {'ACCELERATING', 'FADING'}
+    if radar_ok and intel_ok:
+        tier = 'STRONG' if (sensing_tag == 'STRONG_EARLY_ACC' and phase == 'ACCELERATING') else 'WATCH'
+        confluence = {
+            'valid': True,
+            'tier': tier,
+            'label': 'Konfluensi Kuat (Radar + Intel 21D)' if tier == 'STRONG' else 'Konfluensi Pantau (Radar + Intel 21D)',
+            'radarTag': sensing_tag,
+            'intelPhase': phase,
+        }
+    else:
+        confluence = {
+            'valid': False,
+            'tier': 'NONE',
+            'label': None,
+            'radarTag': sensing_tag or None,
+            'intelPhase': phase,
+        }
+
+    # 2. Flow vs Tape/OrderBook divergence & Liquidity/Spread check
+    tick_pct = tf.get('foreignNetPct')
+    obi5 = ob.get('obi5')
+    spread_bps = ob.get('spreadBps')
+    if (status == 'ok' or phase == 'ACCELERATING') and (
+        (_num(tick_pct) and float(tick_pct) <= -5.0)
+        or (_num(obi5) and float(obi5) <= -0.10)
+    ):
+        if 'FLOW_TAPE_DIVERGENCE' not in flags:
+            flags.append('FLOW_TAPE_DIVERGENCE')
+    if _num(spread_bps) and float(spread_bps) > 60.0 and 'LIQUIDITY_SLIPPAGE_HIGH' not in flags:
+        flags.append('LIQUIDITY_SLIPPAGE_HIGH')
+
+    # 3. Deterministic Delivery Report (zero hallucination)
+    rating = (decision_row or {}).get('rating') or intel_item.get('decisionRating')
+    action = (decision_row or {}).get('decision') or intel_item.get('decisionAction')
+    cost_zone = ctx.get('costZone')
+    purity = ctx.get('netToGrossPurity')
+
+    bull_facts: list[str] = []
+    if leader:
+        lot_pct = f" ({float(ctx['leaderLotShare']) * 100:.1f}% vol)" if _num(ctx.get('leaderLotShare')) else ''
+        purity_txt = f", kemurnian net/gross {float(purity) * 100:.0f}%" if _num(purity) else ''
+        bull_facts.append(f"Akumulator inti {leader['brokerCode']}{lot_pct}: {_fmt_rp_short(leader.get('netValue'))}, modal est. {round(leader['netCost']):,}{purity_txt}.".replace(',', '.'))
+    elif cand:
+        bull_facts.append(f"Kandidat pembeli {cand['brokerCode']} tercatat, namun belum lolos semua gate 21 sesi.")
+    if confluence['valid']:
+        bull_facts.append(f"{confluence['label']} (Sensing {sensing_score}/100 · Denyut {FLOW_PHASE_LABELS_ID.get(phase, phase)}).")
+    if phase == 'ACCELERATING':
+        bull_facts.append(f"Denyut arus 3/5/21D meningkat ({_fmt_rp_short((pulse.get('windowsIdr') or {}).get('5'))} dalam 5 sesi).")
+    if _num(obi5) and float(obi5) >= 0.05:
+        bull_facts.append(f"Order Book mendukung: OBI5 +{float(obi5) * 100:.0f}%.")
+    if _num(fn.get('altmanZ')) and float(fn['altmanZ']) >= 2.99:
+        bull_facts.append(f"Neraca kuat: Altman Z {float(fn['altmanZ']):.2f} ({fn.get('altmanZona') or 'aman'}).")
+    if not bull_facts:
+        bull_facts.append('Belum ada bukti akumulasi multi-sesi atau dukungan microstructure yang kuat.')
+
+    bear_risks: list[str] = []
+    if status == 'bootstrap':
+        bear_risks.append(f"Data masih bootstrap ({intel_item.get('observedFlowSessions') or 0}/21 sesi) — belum cukup untuk tren 21D.")
+    if (decision_row or {}).get('whyNotBuyNow'):
+        bear_risks.append(f"Decision v1 ({action or rating}): {decision_row['whyNotBuyNow']}")
+    if 'FLOW_TAPE_DIVERGENCE' in flags:
+        bear_risks.append('Divergensi Flow vs Tape/OB: broksum 21D beli, tetapi Tick Asing/Order Book sedang menunjukkan tekanan jual.')
+    if 'HIGH_CHURN_LOW_PURITY' in flags and _num(purity):
+        bear_risks.append(f"Kemurnian akumulasi rendah ({float(purity) * 100:.1f}% net/gross) — indikasi aktivitas tek-tok/churning.")
+    if 'LIQUIDITY_SLIPPAGE_HIGH' in flags and _num(spread_bps):
+        bear_risks.append(f"Spread Order Book lebar ({float(spread_bps):.0f} bps) — rawan slippage saat eksekusi.")
+    if ctx.get('extendedAboveCost') and _num(ctx.get('costGapPct')):
+        bear_risks.append(f"Harga sudah +{float(ctx['costGapPct']):.1f}% di atas modal bandar (EXTENDED) — rawan profit taking.")
+    if ctx.get('underwater') and _num(ctx.get('costGapPct')):
+        bear_risks.append(f"Posisi bandar underwater ({float(ctx['costGapPct']):.1f}%) — tunggu konfirmasi reversal beli.")
+    if phase == 'REVERSING':
+        bear_risks.append('Arus 3/5 sesi berbalik arah (REVERSING).')
+    if not bear_risks:
+        bear_risks.append('Tetap patuhi batas risiko, ukuran posisi, dan Stop Loss.')
+
+    checklist: list[str] = []
+    for req in ((decision_row or {}).get('requiredConfirmation') or [])[:3]:
+        checklist.append(str(req))
+    if proj.get('valid') and proj.get('r1') is not None:
+        checklist.append(f"Skenario absorpsi R1 {proj['r1']:,} (bukan TP wajib — tetap ikuti Decision v1).".replace(',', '.'))
+    if not checklist:
+        checklist.append('Tunggu pembaruan EOD & konfirmasi struktur harga sebelum entry.')
+
+    inv_list = (decision_row or {}).get('invalidationConditions') or []
+    invalidation_rule = str(inv_list[0]) if inv_list else 'Batal bila terjadi distribusi bersih beruntun atau close menembus support terdekat.'
+
+    if status == 'bootstrap':
+        verdict_line = f'{ticker}: Fase bootstrap — pantau awal saja hingga histori broker 21 sesi lengkap.'
+    elif confluence['valid'] and action in {'BUY_SETUP', 'WATCHLIST_ACTIVE'}:
+        verdict_line = f"{ticker}: {confluence['label']} · {action} (Rating {rating or '—'}) dengan akumulator {leader['brokerCode']} ({cost_zone or 'terpantau'})."
+    elif 'FLOW_TAPE_DIVERGENCE' in flags:
+        verdict_line = f"{ticker}: Waspada divergensi — broksum 21D positif tetapi Order Book/Tick Asing menekan; tahan agresivitas ({action or 'pantau'})."
+    else:
+        verdict_line = f"{ticker}: Decision {action or 'pantau'} (Rating {rating or '—'}) · fase arus {FLOW_PHASE_LABELS_ID.get(phase, phase)}."
+
+    flag_descriptions = [FLAG_DESCRIPTIONS_ID[f] for f in dict.fromkeys(flags) if f in FLAG_DESCRIPTIONS_ID]
+
+    return {
+        'flags': list(dict.fromkeys(flags)),
+        'flagDescriptions': flag_descriptions,
+        'confluence2x': confluence,
+        'reportSummary': {
+            'verdictOneLiner': verdict_line,
+            'bullFacts': bull_facts[:4],
+            'bearRisks': bear_risks[:4],
+            'executionChecklist': checklist[:4],
+            'invalidationRule': invalidation_rule,
+            'provenance': {
+                'eodDate': intel_item.get('dataAsOf') or (decision_row or {}).get('data_as_of'),
+                'orderbookDate': ob.get('tradeDate'),
+                'fundamentalsDate': (fn.get('fetchedAt') or '')[:10] or None,
+            },
+        },
     }

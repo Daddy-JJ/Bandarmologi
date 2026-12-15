@@ -37,6 +37,10 @@ class TestBandarIntelBuilder(unittest.TestCase):
             self.assertIsNotNone(asii['campaign']['leader'])
             self.assertIn(asii['flowPulse']['phase'], {'ACCELERATING', 'FADING', 'REVERSING', 'UNAVAILABLE'})
             self.assertTrue(len(asii['insights']) >= 1)
+            self.assertIn('confluence2x', asii)
+            self.assertIn('reportSummary', asii)
+            self.assertIn('screenerDefinitions', payload)
+            self.assertIn('confluence2xCount', payload['summary'])
             # Payload must remain compact enough to stay well within Vercel static budget
             self.assertLess(out_path.stat().st_size, 512 * 1024)
 

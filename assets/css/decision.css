@@ -1202,7 +1202,8 @@
   padding: 10px 12px;
 }
 
-.takeaway-col h4 {
+.takeaway-col h4,
+.takeaway-col h3 {
   margin: 0 0 6px;
   font-size: 0.76rem;
   font-weight: 700;
@@ -1270,6 +1271,7 @@
 }
 
 .preset-chip-btn {
+  min-height: 32px;
   border: 1px solid var(--color-border);
   background: var(--color-background);
   color: var(--color-muted-foreground);
@@ -1353,7 +1355,162 @@
 
 @media (max-width: 760px) {
   .takeaway-grid,
-  .glossary-grid {
+  .glossary-grid,
+  .memo-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---------- Fase 2: Unified Price Map & Deterministic Delivery Memo ---------- */
+.conf-2x-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-heading);
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1px solid color-mix(in srgb, var(--flow-buy) 55%, var(--color-border));
+  background: color-mix(in srgb, var(--flow-buy) 16%, transparent);
+  color: var(--flow-buy-ink);
+}
+.conf-2x-pill.is-watch {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--color-border));
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  color: var(--warn-ink);
+}
+
+.price-map-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-card);
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+.price-map-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.price-map-head h3,
+.price-map-head h2 {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+.price-map-track-wrap {
+  position: relative;
+  padding: 22px 6px 26px;
+}
+.price-map-track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--flow-sell) 30%, var(--color-muted)),
+    var(--color-muted) 45%,
+    color-mix(in srgb, var(--flow-buy) 32%, var(--color-muted)));
+  border: 1px solid var(--color-border);
+}
+.price-map-pin {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--color-card);
+  box-shadow: 0 0 0 1px var(--color-border);
+  cursor: help;
+}
+.price-map-pin.pin-sl { background: var(--flow-sell); }
+.price-map-pin.pin-cost { background: var(--warn); }
+.price-map-pin.pin-close { background: var(--color-foreground); width: 14px; height: 14px; z-index: 2; }
+.price-map-pin.pin-entry { background: #38bdf8; }
+.price-map-pin.pin-r1,
+.price-map-pin.pin-tp { background: var(--flow-buy); }
+.price-map-pin.pin-supply { background: var(--brk-local); }
+
+.price-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 8px;
+  font-family: var(--font-heading);
+  font-size: 0.76rem;
+}
+.price-map-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+}
+.price-map-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.price-map-dot.pin-sl { background: var(--flow-sell); }
+.price-map-dot.pin-cost { background: var(--warn); }
+.price-map-dot.pin-close { background: var(--color-foreground); }
+.price-map-dot.pin-entry { background: #38bdf8; }
+.price-map-dot.pin-r1,
+.price-map-dot.pin-tp { background: var(--flow-buy); }
+.price-map-dot.pin-supply { background: var(--brk-local); }
+
+.memo-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.memo-copy-btn {
+  min-height: 32px;
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+  color: var(--color-foreground);
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.memo-copy-btn:hover {
+  border-color: var(--color-accent);
+  color: var(--flow-buy-ink);
+}
+.memo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.memo-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-background);
+  padding: 10px 12px;
+}
+.memo-card h4,
+.memo-card h3 {
+  margin: 0 0 6px;
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-muted-foreground);
+}
+.memo-card ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  font-size: 0.8rem;
+  line-height: 1.48;
 }

@@ -17,6 +17,7 @@ from bandar_contract import validate_bandar_intel  # noqa: E402
 from bandar_engine import (  # noqa: E402
     FLOW_PHASE_LABELS_ID,
     evaluate_bandar_profile,
+    evaluate_cross_layer_signals,
     load_rules,
     summarize_daily_tilt,
 )
@@ -205,16 +206,22 @@ def build_bandar_intel(
                 'recentStrength': None,
                 'dailyFallbackTilt': daily_tilt,
                 'flowPulse': {'referenceBroker': None, 'windowsIdr': {'3': None, '5': None, '21': None}, 'phase': 'UNAVAILABLE', 'phaseLabelId': FLOW_PHASE_LABELS_ID['UNAVAILABLE']},
-                'positionContext': {'underwater': False, 'extendedAboveCost': False, 'costGapPct': None, 'leaderLotShare': None, 'leaderValueShare': None, 'candidateLotShare': None, 'top1SellToBuyRatio': None, 'relativeVolume20': None, 'nearestSupplyReference': None, 'marketScope': 'UNVERIFIED', 'regularMarketOnly': None, 'cohort': None},
+                'positionContext': {'underwater': False, 'extendedAboveCost': False, 'costGapPct': None, 'costZone': None, 'netToGrossPurity': None, 'leaderLotShare': None, 'leaderValueShare': None, 'candidateLotShare': None, 'top1SellToBuyRatio': None, 'relativeVolume20': None, 'nearestSupplyReference': None, 'marketScope': 'UNVERIFIED', 'regularMarketOnly': None, 'cohort': None},
                 'projection': {'valid': False, 'flags': ['INSUFFICIENT_WINDOW'], 'r1': None, 'max': None, 'upsideR1Pct': None, 'upsideMaxPct': None, 'costGapPct': None, 'components': {}},
                 'flags': ['INSUFFICIENT_WINDOW'],
                 'flagDescriptions': [f'Baru {boot_obs} sesi broker flow terkumpul; butuh minimal 17/21 sesi untuk kampanye 21 hari.'],
                 'insights': [f'{ticker} sedang dalam fase bootstrap histori ({boot_obs}/21 sesi). Pantau konfirmasi Tilt harian sementara menunggu kelengkapan kalender broker.'],
             }
+        cross = evaluate_cross_layer_signals(item, radar_row=rref, decision_row=dref)
+        item['flags'] = cross['flags']
+        item['flagDescriptions'] = cross['flagDescriptions']
+        item['confluence2x'] = cross['confluence2x']
+        item['reportSummary'] = cross['reportSummary']
         items.append(item)
 
     items.sort(
         key=lambda x: (
+            bool(x['confluence2x'].get('valid')),
             bool(x['campaign']['leader']),
             bool(x['projection']['valid']),
             x['flowPulse']['phase'] == 'ACCELERATING',
@@ -247,6 +254,8 @@ def build_bandar_intel(
         'dominantDistCount': sum(1 for x in items if effective_tilt(x) == 'DOMINAN DISTRIBUSI'),
         'underwaterCount': sum(1 for x in items if x['positionContext'].get('underwater')),
         'projectionValidCount': sum(1 for x in items if x['projection'].get('valid')),
+        'confluence2xCount': sum(1 for x in items if x['confluence2x'].get('valid')),
+        'highPurityLeaderCount': sum(1 for x in items if x['campaign']['leader'] is not None and (x['positionContext'].get('netToGrossPurity') or 0) >= 0.15),
     }
 
     payload = {
@@ -255,6 +264,11 @@ def build_bandar_intel(
         'generatedAt': now_iso,
         'dataAsOf': snapshot,
         'sources': mcp_sources,
+        'screenerDefinitions': {
+            'radarSmartMoney': 'Radar Smart Money mendeteksi akumulasi dini lintas 67+ emiten LQ45 & dinamis menggunakan skor Sensing 0–100 (aliran asing harian, Order Book OBI5, Tick OFI, dan kesehatan neraca Altman Z).',
+            'intelBandar': 'Intel Bandar memvalidasi konsistensi & kekuatan akumulator inti selama 21 sesi bursa (porsi >=1% volume, cakupan >=80%, konsistensi beli >=55%, kemurnian net-to-gross, denyut 3/5/21D, serta posisi harga vs estimasi modal).',
+            'confluence2x': 'Konfluensi 2x menandai emiten yang lolos Radar Smart Money (Akumulasi Kuat / Pantau Smart Money) sekaligus memiliki Akumulator Inti Valid 21D dengan denyut arus Accelerating/Fading di Intel Bandar.',
+        },
         'guardrail': 'Broker summary adalah aktivitas perantara, bukan kepemilikan. Proyeksi R1/Maks & Tilt Top 5 adalah skenario/pembanding posisi — bukan sinyal beli otomatis atau pengganti Stop Loss Decision Engine.',
         'summary': summary,
         'items': items,

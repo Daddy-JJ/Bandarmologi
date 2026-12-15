@@ -137,3 +137,25 @@ test('intel-bandar page provides empty-state recovery, plain-language glossary, 
   assert.match(js, /brokerTagHtml|getBrokerMeta/);
   assert.match(js, /renderAiMarkdown/);
 });
+
+test('Fase 3 Screener Terpadu supports intentPreset filtering, screener definitions, view mode switch, and 3-pillar nav', () => {
+  const withConf = [
+    { ...FIXTURES[0], confluence2x: { valid: true, tier: 'STRONG', label: 'Konfluensi Kuat (Radar + Intel 21D)' }, positionContext: { ...FIXTURES[0].positionContext, costZone: 'IDEAL_NEAR_COST' } },
+    { ...FIXTURES[1], confluence2x: { valid: false, tier: 'NONE', label: null }, flags: ['FLOW_TAPE_DIVERGENCE'] },
+  ];
+  assert.deepEqual(filterIntelItems(withConf, { intentPreset: 'confluence2x' }).map((x) => x.ticker), ['BREN']);
+  assert.deepEqual(filterIntelItems(withConf, { intentPreset: 'near_cost' }).map((x) => x.ticker), ['BREN']);
+  assert.deepEqual(filterIntelItems(withConf, { intentPreset: 'divergence_warn' }).map((x) => x.ticker), ['TLKM']);
+
+  const html = fs.readFileSync(path.resolve('intel-bandar.html'), 'utf8');
+  assert.match(html, /id="intel-screener-defs"/);
+  assert.match(html, /id="intel-intent-presets"/);
+  assert.match(html, /id="intel-view-mode"/);
+
+  for (const page of ['index.html', 'radar.html', 'intel-bandar.html', 'decision.html']) {
+    const src = fs.readFileSync(path.resolve(page), 'utf8');
+    assert.match(src, /Market Pulse/i);
+    assert.match(src, /Screener Terpadu/i);
+    assert.match(src, /Stock Cockpit/i);
+  }
+});

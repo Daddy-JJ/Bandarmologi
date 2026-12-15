@@ -190,6 +190,7 @@ function initRadarPage() {
   let defaultCoreTickers = [];
   let customWatchlist = loadCustomWatchlist();
   let draftWatchlist = [];
+  const intelByTicker = new Map();
 
   function getActiveCoreList() {
     return customWatchlist || defaultCoreTickers;
@@ -325,12 +326,17 @@ function initRadarPage() {
       const obiStr = ob?.obi5 != null ? `${ob.obi5 > 0 ? '+' : ''}${num(ob.obi5, 2)}` : '—';
       const spreadStr = ob?.spreadBps != null ? `${num(ob.spreadBps, 0)} bps` : '';
       const scoreVal = c.sensingScore ?? -1;
+      const conf = intelByTicker.get(c.ticker)?.confluence2x;
+      const confPill = conf?.valid
+        ? `<span class="conf-2x-pill ${conf.tier === 'WATCH' ? 'is-watch' : ''}" title="${esc(conf.label || 'Konfluensi 2x')}">2X</span>`
+        : '';
 
       return `<tr>
         <td data-value="${esc(c.ticker)}">
           <div class="ticker-cell">
             <a class="ticker-link" href="decision.html?ticker=${encodeURIComponent(c.ticker)}">${esc(c.ticker)}</a>
             <div class="mini-tags">
+              ${confPill}
               ${activeCoreSet.has(c.ticker) ? '<span class="mini-pill core">Inti</span>' : ''}
               ${c.inLq45 ? '<span class="mini-pill lq45">LQ45</span>' : ''}
               ${c.isRadarDynamic ? '<span class="mini-pill">Dinamis</span>' : ''}
@@ -669,9 +675,18 @@ function initRadarPage() {
 
   async function boot() {
     try {
-      const radarResp = await fetch('data/radar.json', { cache: 'no-cache' });
+      const [radarResp, intelResp] = await Promise.all([
+        fetch('data/radar.json', { cache: 'no-cache' }),
+        fetch('data/bandar_intel.json', { cache: 'no-cache' }).catch(() => null),
+      ]);
       if (!radarResp.ok) throw new Error(`HTTP ${radarResp.status}`);
       radarData = await radarResp.json();
+      if (intelResp && intelResp.ok) {
+        const intelJson = await intelResp.json().catch(() => null);
+        for (const it of intelJson?.items || []) {
+          if (it?.ticker) intelByTicker.set(it.ticker, it);
+        }
+      }
       defaultCoreTickers = (radarData.candidates || []).filter((c) => c.inCore15).map((c) => c.ticker).sort();
       updateUniverseOptionLabel();
       if (countPlan) {

@@ -27,6 +27,7 @@ test('app.js avoids hardcoded 24-session copy when rendering dynamic period leng
   const src = fs.readFileSync(path.resolve('assets/js/app.js'), 'utf8');
   assert.doesNotMatch(src, /Net 24 sesi|Net asing 24 sesi|Net lokal 24 sesi|Net 24h|24\/24/);
   assert.match(src, /getBrokerMeta/);
+  assert.match(src, /daily-brief/);
 });
 
 test('getBrokerMeta categorizes Lokal (ungu), BUMN (hijau), and Asing (merah) with full IDX names for every broker in snapshot', () => {
