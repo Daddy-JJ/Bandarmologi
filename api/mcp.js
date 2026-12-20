@@ -282,6 +282,7 @@ export async function invokeMcp({
         'mcp-session-id': init.sessionId,
       },
       body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+      signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
     }).catch(() => {});
   }
 

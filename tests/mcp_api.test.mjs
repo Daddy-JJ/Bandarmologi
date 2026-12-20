@@ -365,4 +365,30 @@ test('invokeMcp does not retry on TimeoutError and handleMcpPost rejects oversiz
     if (prevKey === undefined) delete process.env.MCP_API_KEY;
     else process.env.MCP_API_KEY = prevKey;
   }
+
+  let notifHasSignal = false;
+  await invokeMcp({
+    url: 'https://api.mesinsaham.id/mcp',
+    apiKey: 'secret',
+    method: 'tools/call',
+    params: { name: 'get_data_coverage', arguments: {} },
+    fetchImpl: async (_url, init) => {
+      const req = JSON.parse(init.body);
+      if (req.method === 'initialize') {
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: {} }), {
+          status: 200,
+          headers: { 'content-type': 'application/json', 'mcp-session-id': 'sig-test-1' },
+        });
+      }
+      if (req.method === 'notifications/initialized') {
+        notifHasSignal = Boolean(init.signal);
+        return new Response('', { status: 202 });
+      }
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: 2, result: { ok: true } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    },
+  });
+  assert.equal(notifHasSignal, true, 'notifications/initialized must carry an AbortSignal timeout');
 });

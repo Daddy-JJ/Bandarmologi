@@ -2324,6 +2324,7 @@ function candlestickBrokerChartSection(ticker, bundle, cal) {
   let activeIdx = null;
   let liveExtendedCandles = null;
   let liveLoading = false;
+  let liveError = '';
 
   const metaRow = el('div', null, 'cbf-meta-row');
   const pillsWrap = el('div', null, 'cbf-pills');
@@ -2381,10 +2382,13 @@ function candlestickBrokerChartSection(ticker, bundle, cal) {
     ].map(([tf, lbl]) => {
       const btn = el('button', liveLoading && timeframe === tf ? `${lbl}…` : lbl);
       btn.type = 'button';
+      btn.disabled = liveLoading && (tf === '6M' || tf === '1Y');
       btn.setAttribute('aria-pressed', String(timeframe === tf));
       btn.addEventListener('click', async () => {
+        if (liveLoading) return;
         timeframe = tf;
         activeIdx = null;
+        liveError = '';
         if ((tf === '6M' || tf === '1Y') && !liveExtendedCandles) {
           liveLoading = true;
           renderAll();
@@ -2402,7 +2406,7 @@ function candlestickBrokerChartSection(ticker, bundle, cal) {
               });
             }
           } catch (err) {
-            readoutBar.replaceChildren(el('span', `Chart ${tf} Live belum tersedia (${err.message}); menampilkan data 3M lokal.`, 'desk-muted'));
+            liveError = `Chart ${tf} Live belum tersedia (${err.message}); menampilkan data 3M lokal.`;
           } finally {
             liveLoading = false;
           }
@@ -2646,7 +2650,11 @@ function candlestickBrokerChartSection(ticker, bundle, cal) {
     }
 
     chartWrap.replaceChildren(svg);
-    updateReadout(activeIdx);
+    if (liveError) {
+      readoutBar.replaceChildren(el('span', liveError, 'desk-muted'));
+    } else {
+      updateReadout(activeIdx);
+    }
 
     // Right Sidebar: NET AKUMULASI, NET DISTRIBUSI, RITEL 20D, FOREIGN 20D, OWNER
     sideCol.replaceChildren();

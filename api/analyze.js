@@ -249,39 +249,41 @@ export function compactDecision(d) {
 
 function compactLayer2(layer2) {
   if (!layer2 || typeof layer2 !== 'object') return null;
-  const ob = layer2.orderBook && typeof layer2.orderBook === 'object'
+  const rawOb = layer2.orderBook;
+  const ob = rawOb && typeof rawOb === 'object'
     ? {
-        trade_date: layer2.orderBook.trade_date,
-        slot: layer2.orderBook.slot,
-        spread_ticks: layer2.orderBook.spread_ticks,
-        spread_bps: layer2.orderBook.spread_bps,
-        micro_bps: layer2.orderBook.micro_bps,
-        obi1: layer2.orderBook.obi1,
-        obi5: layer2.orderBook.obi5,
-        obi10: layer2.orderBook.obi10,
-        bid_wall_p: layer2.orderBook.bid_wall_p,
-        bid_wall_v: layer2.orderBook.bid_wall_v,
-        off_wall_p: layer2.orderBook.off_wall_p,
-        off_wall_v: layer2.orderBook.off_wall_v,
-        impact_buy_100m: layer2.orderBook.impact_buy_100m,
-        impact_buy_1b: layer2.orderBook.impact_buy_1b,
+        trade_date: rawOb.tradeDate ?? rawOb.trade_date,
+        slot: rawOb.slot,
+        spread_ticks: rawOb.spreadTicks ?? rawOb.spread_ticks,
+        spread_bps: rawOb.spreadBps ?? rawOb.spread_bps,
+        micro_bps: rawOb.microBps ?? rawOb.micro_bps,
+        obi1: rawOb.obi1,
+        obi5: rawOb.obi5,
+        obi10: rawOb.obi10,
+        bid_wall_p: rawOb.bidWallPrice ?? rawOb.bid_wall_p,
+        bid_wall_v: rawOb.bidWallVol ?? rawOb.bid_wall_v,
+        off_wall_p: rawOb.offWallPrice ?? rawOb.off_wall_p,
+        off_wall_v: rawOb.offWallVol ?? rawOb.off_wall_v,
+        impact_buy_100m: rawOb.impactBuy100m ?? rawOb.impact_buy_100m,
+        impact_buy_1b: rawOb.impactBuy1b ?? rawOb.impact_buy_1b,
       }
     : null;
-  const f = layer2.fundamentals && typeof layer2.fundamentals === 'object'
+  const rawF = layer2.fundamentals;
+  const f = rawF && typeof rawF === 'object'
     ? {
-        fetched_at: layer2.fundamentals.fetched_at,
-        per_ttm: layer2.fundamentals.per_ttm,
-        pbv: layer2.fundamentals.pbv,
-        roe: layer2.fundamentals.roe,
-        der: layer2.fundamentals.der,
-        current_ratio: layer2.fundamentals.current_ratio,
-        altman_z: layer2.fundamentals.altman_z,
-        altman_zona: layer2.fundamentals.altman_zona,
-        piotroski: layer2.fundamentals.piotroski,
-        dividend_yield: layer2.fundamentals.dividend_yield,
-        cash: layer2.fundamentals.cash,
-        net_debt: layer2.fundamentals.net_debt,
-        fcf_ttm: layer2.fundamentals.fcf_ttm,
+        fetched_at: rawF.fetchedAt ?? rawF.fetched_at,
+        per_ttm: rawF.perTtm ?? rawF.per_ttm,
+        pbv: rawF.pbv,
+        roe: rawF.roe,
+        der: rawF.der,
+        current_ratio: rawF.currentRatio ?? rawF.current_ratio,
+        altman_z: rawF.altmanZ ?? rawF.altman_z,
+        altman_zona: rawF.altmanZona ?? rawF.altman_zona,
+        piotroski: rawF.piotroski,
+        dividend_yield: rawF.dividendYield ?? rawF.dividend_yield,
+        cash: rawF.cash,
+        net_debt: rawF.netDebt ?? rawF.net_debt,
+        fcf_ttm: rawF.fcfTtm ?? rawF.fcf_ttm,
       }
     : null;
   return {
@@ -528,7 +530,7 @@ ${facts}
 ${risks}
 
 ### 4. Skenario, Harga Kunci & Pemicu Review
-- **Rencana Eksekusi Decision v1:** ${plan ? `Entry ${fmtPrice(plan.entryLow)}–${fmtPrice(plan.entryHigh)} · SL ${fmtPrice(plan.stopLoss)} · TP1 ${fmtPrice(plan.tp1)}` : 'Belum ada setup beli aktif (null)'}.
+- **Rencana Eksekusi Decision v1:** ${plan ? `Entry ${fmtPrice(plan.entryZone?.low ?? plan.entryLow)}–${fmtPrice(plan.entryZone?.high ?? plan.entryHigh)} · SL ${fmtPrice(plan.stopLoss?.price ?? plan.stopLoss)} · TP1 ${fmtPrice(plan.tp1?.price ?? plan.tp1)}` : 'Belum ada setup beli aktif (null)'}.
 - **Proyeksi Intel 21D:** R1 ${r1 != null ? `${fmtPrice(r1)} (${fmtPct(sc.upsideR1Pct ?? intel?.projection?.upsideR1Pct)})` : 'tidak tersedia (ditolak gate)'} · Maks ${mx != null ? fmtPrice(mx) : 'tidak tersedia'} · Ref. Suplai ${fmtPrice(sup)}.
 - **Pantau Berikutnya:** ${trigger}`;
 }

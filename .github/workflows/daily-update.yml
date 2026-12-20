@@ -80,7 +80,7 @@ jobs:
           git config user.name "bandarmology-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           sync_date=$(python -c "import json; print(json.load(open('data/decisions.json', encoding='utf-8')).get('dataAsOf') or 'latest')")
-          git add data/raw/mcp_store.json data/dashboard.json data/decisions.json data/radar.json data/layer2.json data/bandar_intel.json data/market_pulse.json data/broker_pnl.json
+          git add data/raw/mcp_store.json data/raw/ihsg.json data/dashboard.json data/decisions.json data/radar.json data/layer2.json data/bandar_intel.json data/market_pulse.json data/broker_pnl.json
           git commit -m "chore(data): daily sync ${sync_date}"
           git pull --rebase origin main
           git push origin main

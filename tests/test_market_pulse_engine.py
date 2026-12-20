@@ -112,6 +112,28 @@ class TestMarketPulseEngine(unittest.TestCase):
         # Ensure ownerProxy explicitly preserves null for unsynced KSEI >=5% registry
         self.assertIsNone(payload['ownerProxy']['ksei5PctChanges'])
 
+    def test_unsorted_prices_and_zero_foreign_netral(self) -> None:
+        out = build_market_pulse(
+            mcp_store={
+                'ihsg': [{'date': '2026-12-01', 'close': 7100, 'value': 1e13, 'foreignbuy': 1e12, 'foreignsell': 1e12}],
+                'scans': {'tickAsingBuy': [{'symbol': 'BBCA', 'net_rp': 0, 'nilai_total_rp': 1e11}]},
+                'tickers': {
+                    'BBCA': {
+                        'prices': [
+                            {'date': '2026-12-02', 'close': 9900, 'value': 2e11},
+                            {'date': '2026-12-01', 'close': 9000, 'value': 1e11},
+                        ],
+                    },
+                },
+            },
+            legacy_ihsg={'records': []},
+            radar_payload={'candidates': [], 'dataAsOf': '2026-12-02'},
+            bandar_intel={'items': []},
+            conglomerates_cfg={'groups': [{'id': 'g1', 'name': 'G1', 'lead': 'L1', 'tickers': ['BBCA']}], 'aliases': {}},
+        )
+        self.assertEqual(out['conglomerates']['groups'][0]['avgChangePct'], 10.0)
+        self.assertEqual(out['foreignVsRetail']['netExplorer']['rows'][0]['dominantSide'], 'NETRAL')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -119,4 +119,10 @@ test('regression guards: removed divergeBars, flowBars CSS classes, decision.js 
   assert.doesNotMatch(decSrc, /'2026-12-04'/);
   assert.doesNotMatch(decSrc, /d\?\.flow === 'moderate'/);
   assert.match(decSrc, /d\?\.flow === 'strong' \|\| d\?\.flow === 'acc'/);
+
+  const appSrc = fs.readFileSync(path.resolve('assets/js/app.js'), 'utf8');
+  assert.doesNotMatch(appSrc, /Math\.min\(\.\.\.ihVals,\s*0\)/);
+  assert.doesNotMatch(appSrc, /function restoreTheme\(/);
+  const idxHtml = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert.match(idxHtml, /desk-theme\.js/);
 });

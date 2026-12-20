@@ -52,7 +52,7 @@ function renderForeignRetailCharts(mp) {
   const maxBar = Math.max(1, ...wSeries.flatMap((w) => [Math.abs(w.foreignNet || 0), Math.abs(w.domesticNet || 0)]));
   const maxCum = Math.max(1, ...wSeries.flatMap((w) => [Math.abs(w.cumForeignNet || 0), Math.abs(w.cumDomesticNet || 0)]));
   const ihVals = wSeries.map((w) => w.ihsgClose).filter((v) => typeof v === "number" && Number.isFinite(v));
-  const minIh = Math.min(...ihVals, 0);
+  const minIh = ihVals.length ? Math.min(...ihVals) : 0;
   const maxIh = Math.max(...ihVals, 1);
 
   const W = 680;
@@ -130,7 +130,6 @@ async function boot() {
     return;
   }
 
-  restoreTheme();
   wireChrome();
 
   try {
@@ -203,52 +202,9 @@ function wireChrome() {
   $$("#nav button.nav-item[data-route]").forEach((btn) =>
     btn.addEventListener("click", () => navigate(btn.dataset.route)),
   );
-
-  $("#theme-btn").addEventListener("click", () => {
-    const cur = document.documentElement.dataset.theme;
-    const next = cur === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    try { localStorage.setItem("bd-theme", next); } catch {}
-  });
-
-  const sidebar = $("#sidebar");
-  const scrim = $("#scrim");
-  const menuBtn = $("#menu-btn");
-  const mq = window.matchMedia("(max-width: 1080px)");
-
-  const setSidebar = (open, focus = false) => {
-    menuBtn.style.display = mq.matches ? "grid" : "none";
-    sidebar.dataset.open = String(open);
-    scrim.dataset.open = String(open);
-    sidebar.inert = mq.matches && !open;
-    menuBtn.setAttribute("aria-expanded", String(open));
-    if (focus) (open ? sidebar.querySelector(".nav-item") : menuBtn)?.focus();
-  };
-
   $("#drawer-close").addEventListener("click", closeDrawer);
-  scrim.addEventListener("click", () => {
-    closeDrawer();
-    setSidebar(false, true);
-  });
-
-  menuBtn.addEventListener("click", () => {
-    setSidebar(sidebar.dataset.open !== "true", true);
-  });
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      closeDrawer();
-      if (sidebar.dataset.open === "true") setSidebar(false, true);
-    }
-  });
-
-  mq.addEventListener("change", () => setSidebar(false));
-  setSidebar(false);
-}
-
-function restoreTheme() {
-  const saved = localStorage.getItem("bd-theme");
-  if (saved) document.documentElement.dataset.theme = saved;
+  $("#scrim").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
 }
 
 function navigate(route, push = true) {
@@ -261,8 +217,6 @@ function navigate(route, push = true) {
   const meta = ROUTES[route];
   $("#page-title").textContent = meta.title;
   $("#page-sub").textContent = meta.sub;
-  $("#sidebar").dataset.open = "false";
-  if (window.matchMedia("(max-width: 1080px)").matches) $("#scrim").dataset.open = "false";
   window.scrollTo({ top: 0 });
   render();
 }

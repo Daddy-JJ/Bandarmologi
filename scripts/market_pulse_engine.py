@@ -419,7 +419,7 @@ def _compute_foreign_vs_retail(
                 'domesticNet': -fn,
                 'totalValue': tv,
                 'intensityPct': row.get('intensityPct'),
-                'dominantSide': 'FOREIGN' if fn > 0 else 'DOMESTIC',
+                'dominantSide': 'FOREIGN' if fn > 0 else 'DOMESTIC' if fn < 0 else 'NETRAL',
             }
     explorer_rows = sorted(by_sym.values(), key=lambda x: -abs(x['foreignNet']))
     net_buy_sum = sum(x['foreignNet'] for x in explorer_rows if x['foreignNet'] > 0)
@@ -534,7 +534,7 @@ def _compute_conglomerates(
             rad = radar_map.get(t)
             intel = intel_map.get(t)
             tstore = mcp_tickers.get(t) or {}
-            prices = tstore.get('prices') or []
+            prices = sorted((tstore.get('prices') or []), key=lambda r: r.get('date') or '')
 
             close = None
             chg = None

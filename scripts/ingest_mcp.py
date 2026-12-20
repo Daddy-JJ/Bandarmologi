@@ -254,7 +254,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--max-calls', type=int, default=50, help='Maximum MCP calls for this ingest run.')
     parser.add_argument('--reserve-calls', type=int, default=12, help='Minimum daily quota sisa_hari_ini to leave untouched.')
-    parser.add_argument('--refresh-scans', action='store_true', default=True)
     parser.add_argument('--hydrate-tickers', type=int, default=50, help='Max LQ45/Core tickers to hydrate incrementally per run.')
     parser.add_argument('--include-broker-scans', type=int, default=3, help='How many top watchBrokers to scan across tick flow.')
     parser.add_argument('--pace', type=float, default=2.6, help='Seconds to pause between MCP calls to respect per-minute rate limits.')
@@ -424,7 +423,8 @@ def main() -> None:
             safe_call=safe_call,
         )
     finally:
-        store['quota'] = client.last_quota
+        if client.last_quota:
+            store['quota'] = client.last_quota
         _write_json(STORE_PATH, store)
 
     print(

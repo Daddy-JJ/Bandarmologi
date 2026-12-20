@@ -369,6 +369,30 @@ test('handleAnalyzePost supports conglomerate and broker-pnl unlocked modes clea
       }),
     );
     assert.equal(hugeRes.status, 413);
+
+    const promptL2 = buildAnalysisPrompt(SAMPLE_DECISION, '', {
+      orderBook: { tradeDate: '2026-12-14', slot: 'EOD', spreadBps: 22, obi5: 0.31, bidWallPrice: 5600, impactBuy100m: 12 },
+      fundamentals: { fetchedAt: '2026-12-14', perTtm: 8.4, altmanZ: 3.4, altmanZona: 'aman', fcfTtm: 9e12 },
+    });
+    assert.match(promptL2, /3\.4/);
+    assert.match(promptL2, /5600/);
+    assert.match(promptL2, /8\.4/);
+
+    const fallbackPlanText = buildDeterministicFallbackAnalysis('decision', {
+      decision: {
+        ...SAMPLE_DECISION,
+        rating: 'A',
+        decision: 'BUY_SETUP',
+        tradingPlan: {
+          entryZone: { low: 5650, high: 5700 },
+          stopLoss: { price: 5400 },
+          tp1: { price: 6150 },
+        },
+      },
+    });
+    assert.match(fallbackPlanText, /Entry Rp 5,650–Rp 5,700/);
+    assert.match(fallbackPlanText, /SL Rp 5,400/);
+    assert.match(fallbackPlanText, /TP1 Rp 6,150/);
   } finally {
     if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
   }
