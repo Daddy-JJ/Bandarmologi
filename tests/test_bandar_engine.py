@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / 'scripts'
-FIXTURE_PATH = ROOT / 'export' / 'bandar-intelligence' / '08-parity-fixture.json'
+FIXTURE_PATH = ROOT / 'tests' / 'fixtures' / 'bandar_parity_fixture.json'
 
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
