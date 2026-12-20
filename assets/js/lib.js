@@ -112,7 +112,7 @@ export function flowBars(flow, dates, { h = 56 } = {}) {
     .map((d, i) => {
       const v = vals[i];
       const pctH = Math.max(1.5, (Math.abs(v) / max) * 100);
-      const cls = v >= 0 ? "b" : "s";
+      const cls = v >= 0 ? "buy" : "bar-sell";
       return `<div class="bar ${cls}" style="height:${pctH.toFixed(1)}%" title="${dmy(d)} · ${rp(v)}"></div>`;
     })
     .join("");
@@ -120,29 +120,82 @@ export function flowBars(flow, dates, { h = 56 } = {}) {
     <div class="bars-x"><span>${dmy(dates[0])}</span><span>${dmy(dates[dates.length - 1])}</span></div>`;
 }
 
-/** Bar chart divergen horizontal: satu baris per label, dipakai di view asing vs lokal. */
-export function divergeBars(rows, { w = 300, rowH = 16 } = {}) {
-  const max = Math.max(1, ...rows.flatMap((r) => [Math.abs(r.a), Math.abs(r.b)]));
-  const mid = w / 2;
-  const body = rows
-    .map((r, i) => {
-      const y = i * rowH;
-      const aw = (Math.abs(r.a) / max) * (mid - 2);
-      const bw = (Math.abs(r.b) / max) * (mid - 2);
-      const aLeft = r.a >= 0 ? mid - aw : mid;
-      const bLeft = r.b >= 0 ? mid - bw : mid;
-      return `<g>
-        <rect x="${aLeft.toFixed(1)}" y="${y + 2}" width="${Math.max(aw, 0.8).toFixed(1)}" height="${rowH / 2 - 2}"
-          fill="var(--flow-buy)" opacity=".85" rx="1"/>
-        <rect x="${bLeft.toFixed(1)}" y="${y + rowH / 2}" width="${Math.max(bw, 0.8).toFixed(1)}" height="${rowH / 2 - 2}"
-          fill="var(--color-muted-foreground)" opacity=".55" rx="1"/>
-      </g>`;
-    })
-    .join("");
-  return `<svg class="spark" viewBox="0 0 ${w} ${rows.length * rowH}" style="height:${rows.length * rowH}px" aria-hidden="true">
-    <line x1="${mid}" y1="0" x2="${mid}" y2="${rows.length * rowH}" stroke="var(--color-border)" stroke-width="1"/>
-    ${body}
-  </svg>`;
+/* ---------------- watchlist & candidate helpers ---------------- */
+
+export const WATCHLIST_STORAGE_KEY = 'bd-radar-core-watchlist-v1';
+
+/** Parse free-form ticker string or array into unique normalized 4-letter IDX codes. */
+export function parseWatchlistTickers(input) {
+  const tokens = Array.isArray(input)
+    ? input
+    : String(input || '').split(/[\s,;]+/);
+  const out = [];
+  const seen = new Set();
+  for (const raw of tokens) {
+    const clean = String(raw || '').trim().toUpperCase().replace(/\.JK$/i, '');
+    if (!/^[A-Z]{4}$/.test(clean) || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
+}
+
+export function loadCustomWatchlist(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+  if (!storage || typeof storage.getItem !== 'function') return null;
+  try {
+    const raw = storage.getItem(WATCHLIST_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    const clean = parseWatchlistTickers(parsed);
+    return clean.length ? clean : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCustomWatchlist(tickers, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+  if (!storage) return null;
+  if (tickers == null) {
+    if (typeof storage.removeItem === 'function') storage.removeItem(WATCHLIST_STORAGE_KEY);
+    return null;
+  }
+  const clean = parseWatchlistTickers(tickers);
+  if (!clean.length) {
+    if (typeof storage.removeItem === 'function') storage.removeItem(WATCHLIST_STORAGE_KEY);
+    return null;
+  }
+  if (typeof storage.setItem === 'function') {
+    storage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(clean));
+  }
+  return clean;
+}
+
+export function filterCandidates(candidates, filters) {
+  const q = String(filters.query || '').trim().toUpperCase();
+  const hasCustomCore = filters.coreSet instanceof Set;
+  return candidates.filter((c) => {
+    if (filters.universe === 'lq45' && !c.inLq45) return false;
+    if (filters.universe === 'core15') {
+      if (hasCustomCore ? !filters.coreSet.has(c.ticker) : !c.inCore15) return false;
+    }
+    if (filters.universe === 'dynamic' && !c.isRadarDynamic) return false;
+
+    if (filters.tag === 'bootstrap' && !c.bootstrapStatus?.isBootstrapping) return false;
+    else if (filters.tag !== 'all' && filters.tag !== 'bootstrap' && c.sensingTag !== filters.tag) return false;
+
+    const zona = c.fundamentals?.altmanZona;
+    if (filters.health === 'aman' && zona !== 'aman') return false;
+    if (filters.health === 'warn' && zona !== 'abu-abu' && zona !== 'rawan') return false;
+    if (filters.health === 'bank' && zona != null) return false;
+
+    if (q) {
+      const buyerMatch = (c.topBrokersToday?.topBuyers || []).some((b) => b.brokerCode?.includes(q));
+      const sellerMatch = (c.topBrokersToday?.topSellers || []).some((b) => b.brokerCode?.includes(q));
+      if (!c.ticker.includes(q) && !buyerMatch && !sellerMatch) return false;
+    }
+    return true;
+  });
 }
 
 /* ---------------- Ringkasan interactive market charts ---------------- */
@@ -477,6 +530,7 @@ export const IDX_BROKER_DIR = Object.freeze({
   AI: { name: "PT UOB Kay Hian Sekuritas", category: "foreign" },
   AK: { name: "PT UBS Sekuritas Indonesia", category: "foreign" },
   AO: { name: "PT Erdikha Elit Sekuritas", category: "local" },
+  AR: { name: "PT Binaartha Sekuritas", category: "local" },
   AT: { name: "PT Phintraco Sekuritas", category: "local" },
   AZ: { name: "PT Sucor Sekuritas", category: "local" },
   BB: { name: "PT Verdhana Sekuritas Indonesia", category: "local" },
@@ -517,6 +571,7 @@ export const IDX_BROKER_DIR = Object.freeze({
   QA: { name: "PT Pool Advista Sekuritas", category: "local" },
   RB: { name: "PT INA Sekuritas Indonesia", category: "foreign" },
   RF: { name: "PT Buana Capital Sekuritas", category: "local" },
+  RO: { name: "PT Pluang Maju Sekuritas", category: "local" },
   RS: { name: "PT Yulie Sekuritas Indonesia Tbk", category: "local" },
   RX: { name: "PT Macquarie Sekuritas Indonesia", category: "foreign" },
   SH: { name: "PT Artha Sekuritas Indonesia", category: "local" },

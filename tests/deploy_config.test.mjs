@@ -14,6 +14,8 @@ test('vercel.json pins sin1 region, function budgets, and SWR cache headers', ()
 
   const dataHeader = vercel.headers.find((h) => h.source.includes('decisions') && h.source.includes('radar'));
   assert.ok(dataHeader, 'data/*.json cache header rule must exist');
+  assert.match(dataHeader.source, /market_pulse/);
+  assert.match(dataHeader.source, /broker_pnl/);
   const dataCache = dataHeader.headers.find((h) => h.key === 'Cache-Control')?.value || '';
   assert.match(dataCache, /s-maxage=300/);
   assert.match(dataCache, /stale-while-revalidate=3600/);
@@ -23,14 +25,15 @@ test('vercel.json pins sin1 region, function budgets, and SWR cache headers', ()
   assert.match(assetCache, /stale-while-revalidate/);
 });
 
-test('package.json pins exact Node major version for Vercel and provides verify script', () => {
+test('package.json pins exact Node major version for Vercel and provides cross-platform verify script', () => {
   assert.equal(pkg.engines?.node, '26.x');
   assert.ok(pkg.scripts?.verify);
+  assert.match(pkg.scripts.verify, /scripts\/py_run\.mjs/);
   assert.ok(pkg.dependencies?.['@vercel/functions']);
 });
 
 test('.vercelignore excludes dev/raw directories and CI config exists', () => {
-  for (const pat of ['data/raw/', 'tests/', 'scripts/', 'docs/', '.env.*', '.github/']) {
+  for (const pat of ['data/raw/', 'tests/', 'scripts/', 'docs/', '.env.*', '.github/', 'data/adimology*', 'adimology.html', 'cache/', 'export/']) {
     assert.ok(ignore.includes(pat), `.vercelignore missing ${pat}`);
   }
   assert.ok(existsSync('.github/workflows/ci-deploy.yml'), 'GitHub Actions workflow must exist');

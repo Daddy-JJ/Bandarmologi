@@ -360,6 +360,15 @@ test('handleAnalyzePost supports conglomerate and broker-pnl unlocked modes clea
     assert.equal(pnlJson.mode, 'broker-pnl');
     assert.equal(pnlJson.ticker, 'BBCA');
     assert.match(pnlJson.analysis, /RX/);
+
+    const hugeRes = await handleAnalyzePost(
+      new Request('http://127.0.0.1:8181/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '198.51.100.77' },
+        body: JSON.stringify({ mode: 'decision', pad: 'x'.repeat(270 * 1024) }),
+      }),
+    );
+    assert.equal(hugeRes.status, 413);
   } finally {
     if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
   }

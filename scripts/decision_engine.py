@@ -10,6 +10,22 @@ RULES_VERSION = '1.0.0'
 DOMINANCE_NEUTRAL_THRESHOLD = 0.05
 
 
+def classify_market_dominance(foreign_net: float | None, trade_value: float | None) -> tuple[str | None, float | None, str | None]:
+    """Classify session dominance as FOREIGN, DOMESTIC, or NETRAL with % turnover ratio."""
+    if not _num(foreign_net):
+        return None, None, 'no_foreign_flow'
+    if not _num(trade_value) or trade_value <= 0:
+        return None, None, 'no_turnover'
+    ratio = float(foreign_net) / float(trade_value)
+    if abs(ratio) < DOMINANCE_NEUTRAL_THRESHOLD:
+        regime = 'NETRAL'
+    elif ratio > 0:
+        regime = 'FOREIGN'
+    else:
+        regime = 'DOMESTIC'
+    return regime, round(ratio * 100.0, 1), None
+
+
 def build_market_dominance_series(
     days: Sequence[str],
     bars_by_date: Mapping[str, Mapping[str, Any]],
@@ -21,20 +37,11 @@ def build_market_dominance_series(
         fn = foreign_by_date.get(d)
         bar = bars_by_date.get(d) or {}
         tv = bar.get('tradeValue') if bar.get('tradeValue') is not None else bar.get('value')
-        if not _num(fn):
-            out.append({'r': None, 'f': None, 'p': None, 'why': 'no_foreign_flow'})
-            continue
-        if not _num(tv) or tv <= 0:
-            out.append({'r': None, 'f': None, 'p': None, 'why': 'no_turnover'})
-            continue
-        ratio = fn / tv
-        if abs(ratio) < DOMINANCE_NEUTRAL_THRESHOLD:
-            regime = 'NETRAL'
-        elif ratio > 0:
-            regime = 'FOREIGN'
+        regime, pct_share, why = classify_market_dominance(fn, tv)
+        if regime is None:
+            out.append({'r': None, 'f': None, 'p': None, 'why': why})
         else:
-            regime = 'DOMESTIC'
-        out.append({'r': regime, 'f': int(round(fn)), 'p': round(ratio * 100.0, 1)})
+            out.append({'r': regime, 'f': int(round(fn)), 'p': pct_share})
     return out
 
 

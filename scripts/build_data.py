@@ -409,7 +409,9 @@ def build_dashboard(raw_dir: Path | str = RAW, out_path: Path | str | None = OUT
         foreign[t] = {
             "weekly": {w: round(w_raw[w] / 1e9) for w in weeks if w in w_raw},
             "fnet": round(fnet_raw / 1e9),
+            "fnetPaired": round(float(v["fnet"]) / 1e9),
             "lnet": round(v["lnet"] / 1e9),
+            "lnetSessions": len(cal["dates"]),
             "chg": tickers[t]["chgPeriod"] if t in tickers and tickers[t].get("chgPeriod") is not None else round(v["chg"], 1),
             "valPerDay": round(v["val"] / 1e9),
         }
@@ -425,7 +427,7 @@ def build_dashboard(raw_dir: Path | str = RAW, out_path: Path | str | None = OUT
         "meta": {
             "generatedAt": datetime.now().astimezone().strftime("%Y-%m-%d %H:%M"),
             "dataAsOf": dates[-1],
-            "period": {"start": dates[0], "end": dates[-1], "sessions": len(dates)},
+            "period": {"start": dates[0], "end": dates[-1], "sessions": len(dates), "pairedSessions": len(cal["dates"])},
             "longPeriod": {"start": long_start, "end": dates[-1], "sessions": long_sessions},
             "sampleSize": len(ticker_daily),
             "liqGate": LIQ_GATE,

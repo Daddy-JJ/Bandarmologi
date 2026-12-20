@@ -80,10 +80,16 @@ def main() -> None:
         sessions_21 = item['sessions'][-21:]
         bars_by_date = {b['date']: b for b in item.get('bars') or [] if b.get('date')}
         dominance = build_market_dominance_series(sessions_21, bars_by_date, item.get('foreign') or {})
+        cal_brokers = sorted({c['brokerCode'] for c in row['campaigns'] if c.get('brokerCode')})
+        cal_broker_set = set(cal_brokers)
         row['calendar'] = dict(
             dates=sessions_21,
-            brokers=sorted({r['brokerCode'] for r in item['flows']}),
-            rows=[_compact_calendar_row(r) for r in item['flows'] if r['date'] in sessions_21],
+            brokers=cal_brokers,
+            rows=[
+                _compact_calendar_row(r)
+                for r in item['flows']
+                if r['date'] in sessions_21 and r['brokerCode'] in cal_broker_set
+            ],
             dominance=dominance,
         )
         as_ofs.append(row['data_as_of'])

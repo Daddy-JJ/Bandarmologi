@@ -21,8 +21,8 @@ const MIME = {
   '.ico': 'image/x-icon',
 };
 
-const BLOCKED_PREFIXES = ['/data/raw', '/tests', '/scripts', '/docs', '/design-system', '/node_modules', '/api'];
-const BLOCKED_FILES = new Set(['/package.json', '/package-lock.json', '/vercel.json', '/AGENTS.md', '/README.md']);
+const BLOCKED_PREFIXES = ['/data/raw', '/tests', '/scripts', '/docs', '/design-system', '/node_modules', '/api', '/cache', '/export'];
+const BLOCKED_FILES = new Set(['/package.json', '/package-lock.json', '/vercel.json', '/AGENTS.md', '/README.md', '/adimology.html']);
 
 function loadEnvFile(filename) {
   const path = resolve(ROOT, filename);
@@ -90,6 +90,7 @@ export function resolveStaticPath(pathname) {
   if (normalized === '/..' || normalized.startsWith('/../')) return null;
   if (normalized.split('/').some((seg) => seg.startsWith('.') && seg.length > 0)) return null;
   if (BLOCKED_FILES.has(normalized)) return null;
+  if (normalized.startsWith('/data/adimology') || normalized.startsWith('/adimology')) return null;
   if (BLOCKED_PREFIXES.some((prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`))) return null;
 
   const fullPath = resolve(ROOT, normalized.slice(1));

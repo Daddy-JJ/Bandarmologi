@@ -7,15 +7,13 @@ import {
   fmtPct,
   fmtPrice,
   getBrokerMeta,
+  loadCustomWatchlist,
   num,
+  parseWatchlistTickers,
   renderAiMarkdown,
   requestAiAnalysis,
-} from './lib.js';
-import {
-  loadCustomWatchlist,
-  parseWatchlistTickers,
   saveCustomWatchlist,
-} from './radar.js';
+} from './lib.js';
 
 const intelAiCache = new Map();
 
@@ -634,8 +632,6 @@ export function initIntelBandarPage() {
   const wlSaveBtn = document.getElementById('wl-save-btn');
 
   const sidebar = document.getElementById('sidebar');
-  const scrim = document.getElementById('scrim');
-  const menuBtn = document.getElementById('menu-btn');
 
   const wlCardsSec = document.getElementById('watchlist-cards-sec');
   const wlCardsGrid = document.getElementById('watchlist-cards-grid');
@@ -657,15 +653,7 @@ export function initIntelBandarPage() {
   const layer2ByTicker = new Map();
   const radarByTicker = new Map();
   let layer2Sources = null;
-
-  function setMenu(open) {
-    if (!sidebar || !scrim || !menuBtn) return;
-    sidebar.dataset.open = open ? 'true' : 'false';
-    scrim.dataset.open = open ? 'true' : 'false';
-    menuBtn.setAttribute('aria-expanded', String(open));
-  }
-  menuBtn?.addEventListener('click', () => setMenu(sidebar.dataset.open !== 'true'));
-  scrim?.addEventListener('click', () => setMenu(false));
+  void sidebar;
 
   function getActiveCoreSet() {
     if (Array.isArray(customWatchlist) && customWatchlist.length) return new Set(customWatchlist);

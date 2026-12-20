@@ -3,7 +3,7 @@
    Vanilla ESM, tanpa build step: bisa dibuka langsung atau di-host statis.
    ========================================================================== */
 
-import { num, rp, pct, cell, dow, dmy, dayOnly, monthShort, sign, tagClass, esc, flowBars, divergeBars, sortDesc, sortWeeksDesc, renderIhsgChart, renderBreadthChart, getBrokerMeta, brokerLegendHtml } from "./lib.js";
+import { num, rp, pct, cell, dow, dmy, dayOnly, monthShort, sign, tagClass, esc, fmtIDR, flowBars, sortDesc, sortWeeksDesc, renderIhsgChart, renderBreadthChart, getBrokerMeta, brokerLegendHtml, renderAiMarkdown, requestAiAnalysis } from "./lib.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -39,20 +39,81 @@ const ROUTES = {
   konglomerasi: { title: "Konglomerasi & Anchor Flow", sub: "Peta 12 grup konglomerasi BEI, Insight AI Grup, & Anchor Broker 21D" },
 };
 
-function idrCompact(val) {
-  if (typeof val !== "number" || !Number.isFinite(val)) return "—";
-  const s = val > 0 ? "+" : val < 0 ? "−" : "";
-  const a = Math.abs(val);
-  if (a >= 1e12) return `${s}Rp ${(a / 1e12).toFixed(2).replace(".", ",")} T`;
-  if (a >= 1e9) return `${s}Rp ${(a / 1e9).toFixed(1).replace(".", ",")} M`;
-  if (a >= 1e6) return `${s}Rp ${(a / 1e6).toFixed(0)} jt`;
-  return `${s}Rp ${Math.round(a).toLocaleString("id-ID")}`;
-}
-
 function readingBoxHtml(lines) {
   const arr = Array.isArray(lines) ? lines.filter(Boolean) : [];
   if (!arr.length) return "";
   return `<div class="reading-box"><div class="reading-label">Pembacaan Data</div>${arr.map((t) => `<p>${esc(t)}</p>`).join("")}</div>`;
+}
+
+function renderForeignRetailCharts(mp) {
+  const fvr = mp?.foreignVsRetail;
+  const wSeries = fvr?.weeklySeries || [];
+  if (!wSeries.length) return "";
+  const maxBar = Math.max(1, ...wSeries.flatMap((w) => [Math.abs(w.foreignNet || 0), Math.abs(w.domesticNet || 0)]));
+  const maxCum = Math.max(1, ...wSeries.flatMap((w) => [Math.abs(w.cumForeignNet || 0), Math.abs(w.cumDomesticNet || 0)]));
+  const ihVals = wSeries.map((w) => w.ihsgClose).filter((v) => typeof v === "number" && Number.isFinite(v));
+  const minIh = Math.min(...ihVals, 0);
+  const maxIh = Math.max(...ihVals, 1);
+
+  const W = 680;
+  const H = 185;
+  const padL = 12;
+  const padR = 12;
+  const padT = 18;
+  const padB = 26;
+  const midY = padT + (H - padT - padB) / 2;
+  const halfH = (H - padT - padB) / 2 - 6;
+  const slot = (W - padL - padR) / wSeries.length;
+  const bw = Math.max(4, Math.min(16, slot * 0.34));
+
+  const yIh = (v) => padT + (1 - (v - minIh) / Math.max(1, maxIh - minIh)) * (H - padT - padB);
+  const ihPts = wSeries.map((w, i) => w.ihsgClose != null ? `${(padL + i * slot + slot / 2).toFixed(1)},${yIh(w.ihsgClose).toFixed(1)}` : null).filter(Boolean).join(" ");
+
+  const weekBars = wSeries.map((w, i) => {
+    const cx = padL + i * slot + slot / 2;
+    const yf = midY - (w.foreignNet / maxBar) * halfH;
+    const yd = midY - (w.domesticNet / maxBar) * halfH;
+    const fb = `<rect x="${(cx - bw - 1).toFixed(1)}" y="${Math.min(midY, yf).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2, Math.abs(yf - midY)).toFixed(1)}" rx="2" fill="var(--dom-foreign, #8b5cf6)"><title>${esc(w.week)}: Asing ${esc(fmtIDR(w.foreignNet))}</title></rect>`;
+    const db = `<rect x="${(cx + 1).toFixed(1)}" y="${Math.min(midY, yd).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2, Math.abs(yd - midY)).toFixed(1)}" rx="2" fill="var(--flow-buy)"><title>${esc(w.week)}: Domestik ${esc(fmtIDR(w.domesticNet))}</title></rect>`;
+    const lbl = (i === 0 || i === wSeries.length - 1 || i % 3 === 0) ? `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--color-muted-foreground)">${esc(w.week.slice(2))}</text>` : "";
+    return fb + db + lbl;
+  }).join("");
+
+  const cumF = wSeries.map((w, i) => `${(padL + i * slot + slot / 2).toFixed(1)},${(midY - (w.cumForeignNet / maxCum) * halfH).toFixed(1)}`).join(" ");
+  const cumD = wSeries.map((w, i) => `${(padL + i * slot + slot / 2).toFixed(1)},${(midY - (w.cumDomesticNet / maxCum) * halfH).toFixed(1)}`).join(" ");
+  const lastW = wSeries[wSeries.length - 1];
+
+  return `<div class="sec" style="margin-bottom:14px">
+    <div class="panel">
+      <div class="panel-head"><h2>Pergerakan Asing vs Domestik &amp; Akumulasi Kumulatif</h2>
+        <span class="hint">${wSeries.length} minggu perdagangan IHSG</span>
+        <span class="right">Kumulatif Asing <b class="${sign(lastW.cumForeignNet)}">${esc(fmtIDR(lastW.cumForeignNet))}</b> · Domestik <b class="${sign(lastW.cumDomesticNet)}">${esc(fmtIDR(lastW.cumDomesticNet))}</b></span></div>
+      <div class="panel-body">
+        ${readingBoxHtml(fvr.reading)}
+        <div class="grid-2">
+          <div>
+            <div class="kpi-label" style="margin-bottom:6px">Aliran Net Mingguan (Ungu = Asing · Hijau = Domestik · Biru = IHSG)</div>
+            <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Grafik aliran mingguan Asing vs Domestik">
+              <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="var(--color-border)"/>
+              ${weekBars}
+              ${ihPts ? `<polyline fill="none" stroke="#3b82f6" stroke-width="2" points="${ihPts}"/>` : ""}
+            </svg>
+          </div>
+          <div>
+            <div class="kpi-label" style="margin-bottom:6px">Akumulasi Kumulatif vs IHSG (Putus-putus = IHSG)</div>
+            <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Grafik akumulasi kumulatif Asing vs Domestik">
+              <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="var(--color-border)"/>
+              <polyline fill="none" stroke="var(--dom-foreign, #8b5cf6)" stroke-width="2.4" points="${cumF}"/>
+              <polyline fill="none" stroke="var(--flow-buy)" stroke-width="2.4" points="${cumD}"/>
+              ${ihPts ? `<polyline fill="none" stroke="#3b82f6" stroke-width="1.8" stroke-dasharray="4 3" points="${ihPts}"/>` : ""}
+              <text x="${W - padR}" y="${padT + 10}" text-anchor="end" font-size="11" fill="var(--flow-buy)" font-weight="600">Domestik ${esc(fmtIDR(lastW.cumDomesticNet))}</text>
+              <text x="${W - padR}" y="${H - padB - 6}" text-anchor="end" font-size="11" fill="var(--dom-foreign, #8b5cf6)" font-weight="600">Asing ${esc(fmtIDR(lastW.cumForeignNet))}</text>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>`;
 }
 
 function redirectToDecision(ticker = "") {
@@ -68,6 +129,9 @@ async function boot() {
     redirectToDecision(reqTicker);
     return;
   }
+
+  restoreTheme();
+  wireChrome();
 
   try {
     const [dashRes, decRes, intelRes, pulseRes] = await Promise.allSettled([
@@ -125,8 +189,6 @@ async function boot() {
     planBadge.textContent = "—";
   }
 
-  restoreTheme();
-  wireChrome();
   window.addEventListener("hashchange", () => {
     const r = location.hash.replace("#", "") || "ringkasan";
     if (r === "rencana") { redirectToDecision(); return; }
@@ -146,29 +208,42 @@ function wireChrome() {
     const cur = document.documentElement.dataset.theme;
     const next = cur === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
-    localStorage.setItem("bd-theme", next);
+    try { localStorage.setItem("bd-theme", next); } catch {}
   });
+
+  const sidebar = $("#sidebar");
+  const scrim = $("#scrim");
+  const menuBtn = $("#menu-btn");
+  const mq = window.matchMedia("(max-width: 1080px)");
+
+  const setSidebar = (open, focus = false) => {
+    menuBtn.style.display = mq.matches ? "grid" : "none";
+    sidebar.dataset.open = String(open);
+    scrim.dataset.open = String(open);
+    sidebar.inert = mq.matches && !open;
+    menuBtn.setAttribute("aria-expanded", String(open));
+    if (focus) (open ? sidebar.querySelector(".nav-item") : menuBtn)?.focus();
+  };
 
   $("#drawer-close").addEventListener("click", closeDrawer);
-  $("#scrim").addEventListener("click", () => {
+  scrim.addEventListener("click", () => {
     closeDrawer();
-    $("#sidebar").dataset.open = "false";
+    setSidebar(false, true);
   });
 
-  $("#menu-btn").addEventListener("click", () => {
-    const open = $("#sidebar").dataset.open === "true";
-    $("#sidebar").dataset.open = String(!open);
-    $("#scrim").dataset.open = String(!open);
+  menuBtn.addEventListener("click", () => {
+    setSidebar(sidebar.dataset.open !== "true", true);
   });
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeDrawer();
+    if (e.key === "Escape") {
+      closeDrawer();
+      if (sidebar.dataset.open === "true") setSidebar(false, true);
+    }
   });
 
-  const mq = window.matchMedia("(max-width: 1080px)");
-  const applyMq = () => { $("#menu-btn").style.display = mq.matches ? "grid" : "none"; };
-  mq.addEventListener("change", applyMq);
-  applyMq();
+  mq.addEventListener("change", () => setSidebar(false));
+  setSidebar(false);
 }
 
 function restoreTheme() {
@@ -339,21 +414,24 @@ function viewRingkasan() {
 
   // Net asing/lokal TANPA filter tanda: ini flow agregat, bukan "jumlah yang beli".
   // Menjumlahkan hanya pasangan positif adalah artefak seleksi, bukan flow pasar.
-  const fHas = d.breadth.some((b) => typeof b.foreignNet === "number");
-  const lHas = d.breadth.some((b) => typeof b.localNet === "number");
-  const gHas = d.breadth.some((b) => typeof b.govNet === "number");
-  const fSum = fHas ? d.breadth.reduce((a, b) => a + (typeof b.foreignNet === "number" ? b.foreignNet : 0), 0) : null;
-  const lSum = lHas ? d.breadth.reduce((a, b) => a + (typeof b.localNet === "number" ? b.localNet : 0), 0) : null;
-  const gSum = gHas ? d.breadth.reduce((a, b) => a + (typeof b.govNet === "number" ? b.govNet : 0), 0) : null;
+  const fRowsBreadth = d.breadth.filter((b) => typeof b.foreignNet === "number");
+  const pairedBreadth = d.breadth.filter((b) => typeof b.foreignNet === "number" && typeof b.localNet === "number");
+  const gRowsBreadth = d.breadth.filter((b) => typeof b.govNet === "number");
+  const fSum = fRowsBreadth.length ? fRowsBreadth.reduce((a, b) => a + b.foreignNet, 0) : null;
+  const lSum = pairedBreadth.length ? pairedBreadth.reduce((a, b) => a + b.localNet, 0) : null;
+  const gSum = gRowsBreadth.length ? gRowsBreadth.reduce((a, b) => a + b.govNet, 0) : null;
   const lastB = d.breadth[d.breadth.length - 1];
 
   const topAcc = [...d.pairs].sort((a, b) => b.score.score - a.score.score).slice(0, 6);
   const dis = [...d.pairs].filter((p) => p.net24 < 0).sort((a, b) => a.net24 - b.net24);
 
+  const localSpanNote = pairedBreadth.length && pairedBreadth.length < dates.length
+    ? ` (${pairedBreadth.length}s berpasangan)`
+    : "";
   const kpis = `<div class="kpis k5">
     ${kpi("IHSG", num(ih.close, 1), `${pct(ihRet)} sejak ${dmy(first)}`, sign(ihRet))}
-    ${kpi(`Net asing ${dates.length} sesi`, rp(fSum), "agregat sampel, bertanda", sign(fSum))}
-    ${kpi(`Net lokal ${dates.length} sesi`, rp(lSum), `pemerintah <b class="${sign(gSum)}">${rp(gSum)}</b>`, sign(lSum))}
+    ${kpi(`Net asing ${fRowsBreadth.length || dates.length} sesi`, rp(fSum), "agregat sampel, bertanda", sign(fSum))}
+    ${kpi(`Net lokal ${pairedBreadth.length || dates.length} sesi`, rp(lSum), `pemerintah <b class="${sign(gSum)}">${rp(gSum)}</b>${localSpanNote}`, sign(lSum))}
     ${kpi("Breadth sesi terakhir", `${lastB.ups}/${lastB.total}`, `sampel ${lastB.total} ticker`, "plain")}
     ${kpi("Pasangan distribusi", `${dist.length}/${d.pairs.length}`, dist.map((p) => p.code).join(" · ") || "—", "plain")}
   </div>`;
@@ -517,7 +595,7 @@ function renderSentimentAndLiquiditySvg(mp) {
     const x = (i * slot + 1).toFixed(1);
     const y = (LH - 18 - bh).toFixed(1);
     const isLast = i === lSeries.length - 1;
-    return `<rect x="${x}" y="${y}" width="${Math.max(3, slot - 3).toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${isLast ? "var(--dom-foreign, #6366f1)" : "color-mix(in srgb, var(--dom-foreign, #6366f1) 42%, transparent)"}" ><title>${esc(pt.date)}: ${esc(idrCompact(pt.value))}</title></rect>`;
+    return `<rect x="${x}" y="${y}" width="${Math.max(3, slot - 3).toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${isLast ? "var(--dom-foreign, #6366f1)" : "color-mix(in srgb, var(--dom-foreign, #6366f1) 42%, transparent)"}" ><title>${esc(pt.date)}: ${esc(fmtIDR(pt.value))}</title></rect>`;
   }).join("");
 
   return `<section class="sec" style="margin-bottom:14px">
@@ -549,11 +627,11 @@ function renderSentimentAndLiquiditySvg(mp) {
 
     <div class="panel" style="margin-top:12px">
       <div class="panel-head"><h2>Likuiditas Pasar Harian</h2><span class="hint">median nilai transaksi 20S vs ${lSeries.length} sesi terakhir</span>
-        <span class="right">Median 20S: <b class="num">${esc(idrCompact(k.medianDailyValue).replace("+", ""))}</b></span></div>
+        <span class="right">Median 20S: <b class="num">${esc(fmtIDR(k.medianDailyValue).replace("+", ""))}</b></span></div>
       <div class="panel-body">
         ${readingBoxHtml(liq.reading)}
         <div class="kpis k5" style="margin-bottom:10px">
-          ${kpi("Median 20S / Hari", idrCompact(k.medianDailyValue).replace("+", ""), `60S: ${idrCompact(k.medianLongValue).replace("+", "")}`, "plain")}
+          ${kpi("Median 20S / Hari", fmtIDR(k.medianDailyValue).replace("+", ""), `60S: ${fmtIDR(k.medianLongValue).replace("+", "")}`, "plain")}
           ${kpi("vs Median 60S", k.vsLongMedianPct == null ? "—" : `${k.vsLongMedianPct > 0 ? "+" : ""}${num(k.vsLongMedianPct, 1)}%`, "pergeseran likuiditas", k.vsLongMedianPct >= 0 ? "up" : "dn")}
           ${kpi("vs 20S Sebelumnya", k.vsPriorPeriodPct == null ? "—" : `${k.vsPriorPeriodPct > 0 ? "+" : ""}${num(k.vsPriorPeriodPct, 1)}%`, "tren aktivitas", k.vsPriorPeriodPct >= 0 ? "up" : "dn")}
           ${kpi("Saham Likuid EOD", k.liquidStockCount != null ? `${k.liquidStockCount} saham` : "—", "turnover ≥ Rp 10 M/hari", "plain")}
@@ -562,7 +640,7 @@ function renderSentimentAndLiquiditySvg(mp) {
         ${lSeries.length ? `<svg viewBox="0 0 ${LW} ${LH}" style="width:100%;height:auto;display:block" role="img" aria-label="Grafik likuiditas transaksi harian vs median">
           ${barsSvg}
           <line x1="0" y1="${medY.toFixed(1)}" x2="${LW}" y2="${medY.toFixed(1)}" stroke="var(--dom-foreign, #6366f1)" stroke-width="1.5" stroke-dasharray="5 4"/>
-          <text x="6" y="${Math.max(11, medY - 4).toFixed(1)}" font-size="10.5" fill="var(--color-foreground)" font-weight="600">median 20S: ${esc(idrCompact(k.medianDailyValue).replace("+", ""))}</text>
+          <text x="6" y="${Math.max(11, medY - 4).toFixed(1)}" font-size="10.5" fill="var(--color-foreground)" font-weight="600">median 20S: ${esc(fmtIDR(k.medianDailyValue).replace("+", ""))}</text>
           <text x="2" y="${LH - 4}" font-size="10.5" fill="var(--color-muted-foreground)">${esc(lSeries[0].date)}</text>
           <text x="${LW - 2}" y="${LH - 4}" font-size="10.5" text-anchor="end" fill="var(--color-muted-foreground)">${esc(lSeries[lSeries.length - 1].date)}</text>
         </svg>` : ""}
@@ -693,77 +771,6 @@ function viewKalender() {
     body.push("</tr>");
   });
 
-function renderForeignRetailCharts(mp) {
-  const fvr = mp?.foreignVsRetail;
-  const wSeries = fvr?.weeklySeries || [];
-  if (!wSeries.length) return "";
-  const maxBar = Math.max(1, ...wSeries.flatMap((w) => [Math.abs(w.foreignNet || 0), Math.abs(w.domesticNet || 0)]));
-  const maxCum = Math.max(1, ...wSeries.flatMap((w) => [Math.abs(w.cumForeignNet || 0), Math.abs(w.cumDomesticNet || 0)]));
-  const ihVals = wSeries.map((w) => w.ihsgClose).filter((v) => typeof v === "number" && Number.isFinite(v));
-  const minIh = Math.min(...ihVals, 0);
-  const maxIh = Math.max(...ihVals, 1);
-
-  const W = 680;
-  const H = 185;
-  const padL = 12;
-  const padR = 12;
-  const padT = 18;
-  const padB = 26;
-  const midY = padT + (H - padT - padB) / 2;
-  const halfH = (H - padT - padB) / 2 - 6;
-  const slot = (W - padL - padR) / wSeries.length;
-  const bw = Math.max(4, Math.min(16, slot * 0.34));
-
-  const yIh = (v) => padT + (1 - (v - minIh) / Math.max(1, maxIh - minIh)) * (H - padT - padB);
-  const ihPts = wSeries.map((w, i) => w.ihsgClose != null ? `${(padL + i * slot + slot / 2).toFixed(1)},${yIh(w.ihsgClose).toFixed(1)}` : null).filter(Boolean).join(" ");
-
-  const weekBars = wSeries.map((w, i) => {
-    const cx = padL + i * slot + slot / 2;
-    const yf = midY - (w.foreignNet / maxBar) * halfH;
-    const yd = midY - (w.domesticNet / maxBar) * halfH;
-    const fb = `<rect x="${(cx - bw - 1).toFixed(1)}" y="${Math.min(midY, yf).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2, Math.abs(yf - midY)).toFixed(1)}" rx="2" fill="var(--dom-foreign, #8b5cf6)"><title>${esc(w.week)}: Asing ${esc(idrCompact(w.foreignNet))}</title></rect>`;
-    const db = `<rect x="${(cx + 1).toFixed(1)}" y="${Math.min(midY, yd).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2, Math.abs(yd - midY)).toFixed(1)}" rx="2" fill="var(--flow-buy)"><title>${esc(w.week)}: Domestik ${esc(idrCompact(w.domesticNet))}</title></rect>`;
-    const lbl = (i === 0 || i === wSeries.length - 1 || i % 3 === 0) ? `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--color-muted-foreground)">${esc(w.week.slice(2))}</text>` : "";
-    return fb + db + lbl;
-  }).join("");
-
-  const cumF = wSeries.map((w, i) => `${(padL + i * slot + slot / 2).toFixed(1)},${(midY - (w.cumForeignNet / maxCum) * halfH).toFixed(1)}`).join(" ");
-  const cumD = wSeries.map((w, i) => `${(padL + i * slot + slot / 2).toFixed(1)},${(midY - (w.cumDomesticNet / maxCum) * halfH).toFixed(1)}`).join(" ");
-  const lastW = wSeries[wSeries.length - 1];
-
-  return `<div class="sec" style="margin-bottom:14px">
-    <div class="panel">
-      <div class="panel-head"><h2>Pergerakan Asing vs Domestik &amp; Akumulasi Kumulatif</h2>
-        <span class="hint">${wSeries.length} minggu perdagangan IHSG</span>
-        <span class="right">Kumulatif Asing <b class="${sign(lastW.cumForeignNet)}">${esc(idrCompact(lastW.cumForeignNet))}</b> · Domestik <b class="${sign(lastW.cumDomesticNet)}">${esc(idrCompact(lastW.cumDomesticNet))}</b></span></div>
-      <div class="panel-body">
-        ${readingBoxHtml(fvr.reading)}
-        <div class="grid-2">
-          <div>
-            <div class="kpi-label" style="margin-bottom:6px">Aliran Net Mingguan (Ungu = Asing · Hijau = Domestik · Biru = IHSG)</div>
-            <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Grafik aliran mingguan Asing vs Domestik">
-              <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="var(--color-border)"/>
-              ${weekBars}
-              ${ihPts ? `<polyline fill="none" stroke="#3b82f6" stroke-width="2" points="${ihPts}"/>` : ""}
-            </svg>
-          </div>
-          <div>
-            <div class="kpi-label" style="margin-bottom:6px">Akumulasi Kumulatif vs IHSG (Putus-putus = IHSG)</div>
-            <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Grafik akumulasi kumulatif Asing vs Domestik">
-              <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="var(--color-border)"/>
-              <polyline fill="none" stroke="var(--dom-foreign, #8b5cf6)" stroke-width="2.4" points="${cumF}"/>
-              <polyline fill="none" stroke="var(--flow-buy)" stroke-width="2.4" points="${cumD}"/>
-              ${ihPts ? `<polyline fill="none" stroke="#3b82f6" stroke-width="1.8" stroke-dasharray="4 3" points="${ihPts}"/>` : ""}
-              <text x="${W - padR}" y="${padT + 10}" text-anchor="end" font-size="11" fill="var(--flow-buy)" font-weight="600">Domestik ${esc(idrCompact(lastW.cumDomesticNet))}</text>
-              <text x="${W - padR}" y="${H - padB - 6}" text-anchor="end" font-size="11" fill="var(--dom-foreign, #8b5cf6)" font-weight="600">Asing ${esc(idrCompact(lastW.cumForeignNet))}</text>
-            </svg>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>`;
-}
-
   return `
   ${renderForeignRetailCharts(state.marketPulse)}
   <div class="panel">
@@ -853,77 +860,6 @@ function viewKampanye() {
       </article>`;
     })
     .join("");
-
-function renderForeignRetailCharts(mp) {
-  const fvr = mp?.foreignVsRetail;
-  const wSeries = fvr?.weeklySeries || [];
-  if (!wSeries.length) return "";
-  const maxBar = Math.max(1, ...wSeries.flatMap((w) => [Math.abs(w.foreignNet || 0), Math.abs(w.domesticNet || 0)]));
-  const maxCum = Math.max(1, ...wSeries.flatMap((w) => [Math.abs(w.cumForeignNet || 0), Math.abs(w.cumDomesticNet || 0)]));
-  const ihVals = wSeries.map((w) => w.ihsgClose).filter((v) => typeof v === "number" && Number.isFinite(v));
-  const minIh = Math.min(...ihVals, 0);
-  const maxIh = Math.max(...ihVals, 1);
-
-  const W = 680;
-  const H = 185;
-  const padL = 12;
-  const padR = 12;
-  const padT = 18;
-  const padB = 26;
-  const midY = padT + (H - padT - padB) / 2;
-  const halfH = (H - padT - padB) / 2 - 6;
-  const slot = (W - padL - padR) / wSeries.length;
-  const bw = Math.max(4, Math.min(16, slot * 0.34));
-
-  const yIh = (v) => padT + (1 - (v - minIh) / Math.max(1, maxIh - minIh)) * (H - padT - padB);
-  const ihPts = wSeries.map((w, i) => w.ihsgClose != null ? `${(padL + i * slot + slot / 2).toFixed(1)},${yIh(w.ihsgClose).toFixed(1)}` : null).filter(Boolean).join(" ");
-
-  const weekBars = wSeries.map((w, i) => {
-    const cx = padL + i * slot + slot / 2;
-    const yf = midY - (w.foreignNet / maxBar) * halfH;
-    const yd = midY - (w.domesticNet / maxBar) * halfH;
-    const fb = `<rect x="${(cx - bw - 1).toFixed(1)}" y="${Math.min(midY, yf).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2, Math.abs(yf - midY)).toFixed(1)}" rx="2" fill="var(--dom-foreign, #8b5cf6)"><title>${esc(w.week)}: Asing ${esc(idrCompact(w.foreignNet))}</title></rect>`;
-    const db = `<rect x="${(cx + 1).toFixed(1)}" y="${Math.min(midY, yd).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2, Math.abs(yd - midY)).toFixed(1)}" rx="2" fill="var(--flow-buy)"><title>${esc(w.week)}: Domestik ${esc(idrCompact(w.domesticNet))}</title></rect>`;
-    const lbl = (i === 0 || i === wSeries.length - 1 || i % 3 === 0) ? `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--color-muted-foreground)">${esc(w.week.slice(2))}</text>` : "";
-    return fb + db + lbl;
-  }).join("");
-
-  const cumF = wSeries.map((w, i) => `${(padL + i * slot + slot / 2).toFixed(1)},${(midY - (w.cumForeignNet / maxCum) * halfH).toFixed(1)}`).join(" ");
-  const cumD = wSeries.map((w, i) => `${(padL + i * slot + slot / 2).toFixed(1)},${(midY - (w.cumDomesticNet / maxCum) * halfH).toFixed(1)}`).join(" ");
-  const lastW = wSeries[wSeries.length - 1];
-
-  return `<div class="sec" style="margin-bottom:14px">
-    <div class="panel">
-      <div class="panel-head"><h2>Pergerakan Asing vs Domestik &amp; Akumulasi Kumulatif</h2>
-        <span class="hint">${wSeries.length} minggu perdagangan IHSG</span>
-        <span class="right">Kumulatif Asing <b class="${sign(lastW.cumForeignNet)}">${esc(idrCompact(lastW.cumForeignNet))}</b> · Domestik <b class="${sign(lastW.cumDomesticNet)}">${esc(idrCompact(lastW.cumDomesticNet))}</b></span></div>
-      <div class="panel-body">
-        ${readingBoxHtml(fvr.reading)}
-        <div class="grid-2">
-          <div>
-            <div class="kpi-label" style="margin-bottom:6px">Aliran Net Mingguan (Ungu = Asing · Hijau = Domestik · Biru = IHSG)</div>
-            <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Grafik aliran mingguan Asing vs Domestik">
-              <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="var(--color-border)"/>
-              ${weekBars}
-              ${ihPts ? `<polyline fill="none" stroke="#3b82f6" stroke-width="2" points="${ihPts}"/>` : ""}
-            </svg>
-          </div>
-          <div>
-            <div class="kpi-label" style="margin-bottom:6px">Akumulasi Kumulatif vs IHSG (Putus-putus = IHSG)</div>
-            <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Grafik akumulasi kumulatif Asing vs Domestik">
-              <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="var(--color-border)"/>
-              <polyline fill="none" stroke="var(--dom-foreign, #8b5cf6)" stroke-width="2.4" points="${cumF}"/>
-              <polyline fill="none" stroke="var(--flow-buy)" stroke-width="2.4" points="${cumD}"/>
-              ${ihPts ? `<polyline fill="none" stroke="#3b82f6" stroke-width="1.8" stroke-dasharray="4 3" points="${ihPts}"/>` : ""}
-              <text x="${W - padR}" y="${padT + 10}" text-anchor="end" font-size="11" fill="var(--flow-buy)" font-weight="600">Domestik ${esc(idrCompact(lastW.cumDomesticNet))}</text>
-              <text x="${W - padR}" y="${H - padB - 6}" text-anchor="end" font-size="11" fill="var(--dom-foreign, #8b5cf6)" font-weight="600">Asing ${esc(idrCompact(lastW.cumForeignNet))}</text>
-            </svg>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>`;
-}
 
   return `
   ${renderForeignRetailCharts(state.marketPulse)}
@@ -1061,77 +997,8 @@ function viewAsing() {
 
   const wHead = weeks.map((w) => `<th>${w}</th>`).join("");
 
-function renderForeignRetailCharts(mp) {
-  const fvr = mp?.foreignVsRetail;
-  const wSeries = fvr?.weeklySeries || [];
-  if (!wSeries.length) return "";
-  const maxBar = Math.max(1, ...wSeries.flatMap((w) => [Math.abs(w.foreignNet || 0), Math.abs(w.domesticNet || 0)]));
-  const maxCum = Math.max(1, ...wSeries.flatMap((w) => [Math.abs(w.cumForeignNet || 0), Math.abs(w.cumDomesticNet || 0)]));
-  const ihVals = wSeries.map((w) => w.ihsgClose).filter((v) => typeof v === "number" && Number.isFinite(v));
-  const minIh = Math.min(...ihVals, 0);
-  const maxIh = Math.max(...ihVals, 1);
-
-  const W = 680;
-  const H = 185;
-  const padL = 12;
-  const padR = 12;
-  const padT = 18;
-  const padB = 26;
-  const midY = padT + (H - padT - padB) / 2;
-  const halfH = (H - padT - padB) / 2 - 6;
-  const slot = (W - padL - padR) / wSeries.length;
-  const bw = Math.max(4, Math.min(16, slot * 0.34));
-
-  const yIh = (v) => padT + (1 - (v - minIh) / Math.max(1, maxIh - minIh)) * (H - padT - padB);
-  const ihPts = wSeries.map((w, i) => w.ihsgClose != null ? `${(padL + i * slot + slot / 2).toFixed(1)},${yIh(w.ihsgClose).toFixed(1)}` : null).filter(Boolean).join(" ");
-
-  const weekBars = wSeries.map((w, i) => {
-    const cx = padL + i * slot + slot / 2;
-    const yf = midY - (w.foreignNet / maxBar) * halfH;
-    const yd = midY - (w.domesticNet / maxBar) * halfH;
-    const fb = `<rect x="${(cx - bw - 1).toFixed(1)}" y="${Math.min(midY, yf).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2, Math.abs(yf - midY)).toFixed(1)}" rx="2" fill="var(--dom-foreign, #8b5cf6)"><title>${esc(w.week)}: Asing ${esc(idrCompact(w.foreignNet))}</title></rect>`;
-    const db = `<rect x="${(cx + 1).toFixed(1)}" y="${Math.min(midY, yd).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2, Math.abs(yd - midY)).toFixed(1)}" rx="2" fill="var(--flow-buy)"><title>${esc(w.week)}: Domestik ${esc(idrCompact(w.domesticNet))}</title></rect>`;
-    const lbl = (i === 0 || i === wSeries.length - 1 || i % 3 === 0) ? `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--color-muted-foreground)">${esc(w.week.slice(2))}</text>` : "";
-    return fb + db + lbl;
-  }).join("");
-
-  const cumF = wSeries.map((w, i) => `${(padL + i * slot + slot / 2).toFixed(1)},${(midY - (w.cumForeignNet / maxCum) * halfH).toFixed(1)}`).join(" ");
-  const cumD = wSeries.map((w, i) => `${(padL + i * slot + slot / 2).toFixed(1)},${(midY - (w.cumDomesticNet / maxCum) * halfH).toFixed(1)}`).join(" ");
-  const lastW = wSeries[wSeries.length - 1];
-
-  return `<div class="sec" style="margin-bottom:14px">
-    <div class="panel">
-      <div class="panel-head"><h2>Pergerakan Asing vs Domestik &amp; Akumulasi Kumulatif</h2>
-        <span class="hint">${wSeries.length} minggu perdagangan IHSG</span>
-        <span class="right">Kumulatif Asing <b class="${sign(lastW.cumForeignNet)}">${esc(idrCompact(lastW.cumForeignNet))}</b> · Domestik <b class="${sign(lastW.cumDomesticNet)}">${esc(idrCompact(lastW.cumDomesticNet))}</b></span></div>
-      <div class="panel-body">
-        ${readingBoxHtml(fvr.reading)}
-        <div class="grid-2">
-          <div>
-            <div class="kpi-label" style="margin-bottom:6px">Aliran Net Mingguan (Ungu = Asing · Hijau = Domestik · Biru = IHSG)</div>
-            <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Grafik aliran mingguan Asing vs Domestik">
-              <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="var(--color-border)"/>
-              ${weekBars}
-              ${ihPts ? `<polyline fill="none" stroke="#3b82f6" stroke-width="2" points="${ihPts}"/>` : ""}
-            </svg>
-          </div>
-          <div>
-            <div class="kpi-label" style="margin-bottom:6px">Akumulasi Kumulatif vs IHSG (Putus-putus = IHSG)</div>
-            <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Grafik akumulasi kumulatif Asing vs Domestik">
-              <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="var(--color-border)"/>
-              <polyline fill="none" stroke="var(--dom-foreign, #8b5cf6)" stroke-width="2.4" points="${cumF}"/>
-              <polyline fill="none" stroke="var(--flow-buy)" stroke-width="2.4" points="${cumD}"/>
-              ${ihPts ? `<polyline fill="none" stroke="#3b82f6" stroke-width="1.8" stroke-dasharray="4 3" points="${ihPts}"/>` : ""}
-              <text x="${W - padR}" y="${padT + 10}" text-anchor="end" font-size="11" fill="var(--flow-buy)" font-weight="600">Domestik ${esc(idrCompact(lastW.cumDomesticNet))}</text>
-              <text x="${W - padR}" y="${H - padB - 6}" text-anchor="end" font-size="11" fill="var(--dom-foreign, #8b5cf6)" font-weight="600">Asing ${esc(idrCompact(lastW.cumForeignNet))}</text>
-            </svg>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>`;
-}
-
+  const lSess = Object.values(d.foreign)[0]?.lnetSessions;
+  const lColTitle = lSess && lSess !== d.dates.length ? `Net lokal (${lSess}s)` : "Net lokal";
   return `
   ${renderForeignRetailCharts(state.marketPulse)}
   <div class="panel">
@@ -1139,7 +1006,7 @@ function renderForeignRetailCharts(mp) {
       <span class="hint">rupiah miliar · ${weeks.length} minggu</span>
       <span class="right">${d.meta.period.start} → ${d.meta.period.end}</span></div>
     <div class="panel-body tight"><div class="tbl-wrap"><table class="tbl">
-      <thead><tr><th class="l">Ticker</th>${wHead}<th>Net asing</th><th>Net lokal</th><th>Harga</th><th>Nilai/hari</th><th class="l">Decision</th></tr></thead>
+      <thead><tr><th class="l">Ticker</th>${wHead}<th>Net asing</th><th>${lColTitle}</th><th>Harga</th><th>Nilai/hari</th><th class="l">Decision</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div></div>
   </div>
@@ -1180,7 +1047,7 @@ function viewAkumulasi() {
         <td class="l"><a class="tick" href="decision.html?ticker=${encodeURIComponent(r.ticker)}">${esc(r.ticker)}</a></td>
         <td>${r.close != null ? num(r.close) : "—"}</td>
         <td class="${sign(r.changePct)}">${r.changePct != null ? pct(r.changePct) : "—"}</td>
-        <td class="${sign(r.netValue)}"><b>${esc(idrCompact(r.netValue))}</b></td>
+        <td class="${sign(r.netValue)}"><b>${esc(fmtIDR(r.netValue))}</b></td>
         <td class="${sign(r.intensityPct)}">${r.intensityPct != null ? `${r.intensityPct > 0 ? "+" : ""}${num(r.intensityPct, 1)}%` : "—"}</td>
       </tr>`).join("")}</tbody>
     </table></div>`;
@@ -1237,9 +1104,9 @@ function viewAkumulasi() {
     </div>
     <div class="panel-body">
       <div class="kpis k5" style="margin-bottom:10px">
-        ${kpi("Foreign Net Buy", idrCompact(fs.netBuyTotal), "agregat emiten net beli", "up")}
-        ${kpi("Foreign Net Sell", idrCompact(fs.netSellTotal), "agregat emiten net jual", "dn")}
-        ${kpi("Total Net Asing", idrCompact(fs.netTotal), `Dominan: ${fs.dominantSide || "—"}`, sign(fs.netTotal))}
+        ${kpi("Foreign Net Buy", fmtIDR(fs.netBuyTotal), "agregat emiten net beli", "up")}
+        ${kpi("Foreign Net Sell", fmtIDR(fs.netSellTotal), "agregat emiten net jual", "dn")}
+        ${kpi("Total Net Asing", fmtIDR(fs.netTotal), `Dominan: ${fs.dominantSide || "—"}`, sign(fs.netTotal))}
         ${kpi("Skor Dominasi", `${num(fs.dominancePct || 0, 1)}%`, "|Net| vs total aliran", "plain")}
         ${kpi("Emiten Terfilter", `${expFiltered.length}`, "dari universe scan penuh", "plain")}
       </div>
@@ -1255,8 +1122,8 @@ function viewAkumulasi() {
           return `<tr>
             <td class="l"><a class="tick" href="decision.html?ticker=${encodeURIComponent(r.ticker)}">${esc(r.ticker)}</a></td>
             <td>${r.close != null ? num(r.close) : "—"}</td>
-            <td class="${sign(r.foreignNet)}"><b>${esc(idrCompact(r.foreignNet))}</b></td>
-            <td class="${sign(r.domesticNet)}">${esc(idrCompact(r.domesticNet))}</td>
+            <td class="${sign(r.foreignNet)}"><b>${esc(fmtIDR(r.foreignNet))}</b></td>
+            <td class="${sign(r.domesticNet)}">${esc(fmtIDR(r.domesticNet))}</td>
             <td class="l"><span class="chip ${domCls}">${esc(r.dominantSide)}</span></td>
             <td><div class="dom-meter"><div class="dom-meter-track"><div class="dom-meter-fill" style="width:${pctAbs.toFixed(0)}%;background:${col}"></div></div><span class="num">${r.intensityPct != null ? `${num(Math.abs(r.intensityPct), 1)}%` : "—"}</span></div></td>
           </tr>`;
@@ -1280,8 +1147,8 @@ function viewKonglomerasi() {
   <div class="kpis k5" style="margin-bottom:14px">
     ${kpi("Top Gainer Grup", esc(k.topGainer?.name || "—"), k.topGainer ? `<b class="up">${pct(k.topGainer.avgChangePct)}</b> avg anggota` : "—", "plain")}
     ${kpi("Top Loser Grup", esc(k.topLoser?.name || "—"), k.topLoser ? `<b class="dn">${pct(k.topLoser.avgChangePct)}</b> avg anggota` : "—", "plain")}
-    ${kpi("Foreign Inflow Terbesar", esc(k.topForeignInflow?.name || "—"), k.topForeignInflow ? `<b class="up">${esc(idrCompact(k.topForeignInflow.foreignNet1d))}</b>` : "—", "plain")}
-    ${kpi("Foreign Outflow Terbesar", esc(k.topForeignOutflow?.name || "—"), k.topForeignOutflow ? `<b class="dn">${esc(idrCompact(k.topForeignOutflow.foreignNet1d))}</b>` : "—", "plain")}
+    ${kpi("Foreign Inflow Terbesar", esc(k.topForeignInflow?.name || "—"), k.topForeignInflow ? `<b class="up">${esc(fmtIDR(k.topForeignInflow.foreignNet1d))}</b>` : "—", "plain")}
+    ${kpi("Foreign Outflow Terbesar", esc(k.topForeignOutflow?.name || "—"), k.topForeignOutflow ? `<b class="dn">${esc(fmtIDR(k.topForeignOutflow.foreignNet1d))}</b>` : "—", "plain")}
     ${kpi("Jumlah Grup Dipetakan", `${cg.groups.length} grup`, `Data EOD ${esc(mp.dataAsOf || "—")}`, "plain")}
   </div>
 
@@ -1293,17 +1160,17 @@ function viewKonglomerasi() {
     </div>
     <div class="panel-body">
       ${readingBoxHtml(cg.reading)}
-      ${state.congAiText ? `<div class="ai-cong-out"><div class="mut" style="font-size:11px;margin-bottom:6px">${esc(state.congAiMeta)}</div>${state.congAiText}</div>` : `<div id="ai-cong-host"></div>`}
+      ${state.congAiText ? `<div class="ai-cong-out" id="ai-cong-host"></div>` : `<div id="ai-cong-host"></div>`}
       <div class="tbl-wrap" style="margin-top:10px"><table class="tbl">
         <thead><tr><th class="l">Grup Konglomerasi</th><th class="l">Anggota Utama</th><th>Avg 1D %</th><th>Turnover 1D</th><th>Net Asing 1D</th><th class="l">Stance</th><th class="l">Anchor 21D</th></tr></thead>
         <tbody>${cg.groups.map((g) => `<tr>
           <td class="l"><b>${esc(g.name)}</b><div class="mut" style="font-size:11px">${esc(g.lead)}</div></td>
           <td class="l">${g.tickers.map((t) => `<a class="tick" style="margin-right:4px" href="decision.html?ticker=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</td>
           <td class="${sign(g.avgChangePct)}"><b>${g.avgChangePct != null ? pct(g.avgChangePct) : "—"}</b></td>
-          <td>${esc(idrCompact(g.totalTurnover1d).replace("+", ""))}</td>
-          <td class="${sign(g.foreignNet1d)}"><b>${esc(idrCompact(g.foreignNet1d))}</b></td>
+          <td>${esc(fmtIDR(g.totalTurnover1d).replace("+", ""))}</td>
+          <td class="${sign(g.foreignNet1d)}"><b>${esc(fmtIDR(g.foreignNet1d))}</b></td>
           <td class="l"><span class="tag ${g.stance === "ASING_AKUMULASI" ? "tag-acc" : g.stance === "ASING_DISTRIBUSI" ? "tag-dist" : "tag-neutral"}">${esc(g.stance)}</span></td>
-          <td class="l">${g.leaderCampaign21d ? `<a class="tick" href="decision.html?ticker=${encodeURIComponent(g.leaderCampaign21d.ticker)}">${esc(g.leaderCampaign21d.ticker)} · ${esc(g.leaderCampaign21d.brokerCode)}</a> (${esc(idrCompact(g.leaderCampaign21d.netValue))})` : '<span class="mut">—</span>'}</td>
+          <td class="l">${g.leaderCampaign21d ? `<a class="tick" href="decision.html?ticker=${encodeURIComponent(g.leaderCampaign21d.ticker)}">${esc(g.leaderCampaign21d.ticker)} · ${esc(g.leaderCampaign21d.brokerCode)}</a> (${esc(fmtIDR(g.leaderCampaign21d.netValue))})` : '<span class="mut">—</span>'}</td>
         </tr>`).join("")}</tbody>
       </table></div>
     </div>
@@ -1321,8 +1188,8 @@ function viewKonglomerasi() {
             <tbody>${(ow.anchorBuyers || []).map((r) => `<tr>
               <td class="l"><a class="tick" href="decision.html?ticker=${encodeURIComponent(r.ticker)}">${esc(r.ticker)}</a></td>
               <td class="l">${(r.pills || []).slice(0, 4).map((p) => { const bm = getBrokerMeta(p.brokerCode, null, p.brokerOrigin); return `<span class="chip ${bm.colorClass}" title="${esc(bm.tooltip)}">${esc(bm.code)}</span>`; }).join(" ")}</td>
-              <td class="up"><b>${esc(idrCompact(r.anchorNet21d))}</b></td>
-              <td class="${sign(r.foreignNet1d)}">${esc(idrCompact(r.foreignNet1d))}</td>
+              <td class="up"><b>${esc(fmtIDR(r.anchorNet21d))}</b></td>
+              <td class="${sign(r.foreignNet1d)}">${esc(fmtIDR(r.foreignNet1d))}</td>
             </tr>`).join("")}</tbody>
           </table></div>
         </div>
@@ -1333,8 +1200,8 @@ function viewKonglomerasi() {
             <tbody>${(ow.anchorSellers || []).map((r) => `<tr>
               <td class="l"><a class="tick" href="decision.html?ticker=${encodeURIComponent(r.ticker)}">${esc(r.ticker)}</a></td>
               <td class="l">${(r.pills || []).slice(0, 4).map((p) => { const bm = getBrokerMeta(p.brokerCode, null, p.brokerOrigin); return `<span class="chip ${bm.colorClass}" title="${esc(bm.tooltip)}">${esc(bm.code)}</span>`; }).join(" ")}</td>
-              <td class="dn"><b>${esc(idrCompact(r.anchorNet21d))}</b></td>
-              <td class="${sign(r.foreignNet1d)}">${esc(idrCompact(r.foreignNet1d))}</td>
+              <td class="dn"><b>${esc(fmtIDR(r.anchorNet21d))}</b></td>
+              <td class="${sign(r.foreignNet1d)}">${esc(fmtIDR(r.foreignNet1d))}</td>
             </tr>`).join("")}</tbody>
           </table></div>
         </div>
@@ -1448,42 +1315,30 @@ function wireView() {
       }, 200);
     });
   }
+  const congHost = $("#ai-cong-host");
+  if (congHost && state.congAiText) {
+    renderAiMarkdown(congHost, state.congAiText);
+  }
   const btnCongAi = $("#btn-ai-cong");
   if (btnCongAi) {
     btnCongAi.addEventListener("click", async () => {
       btnCongAi.disabled = true;
       btnCongAi.textContent = "Menganalisa Konglomerasi…";
       try {
-        const res = await fetch("api/analyze", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        const res = await requestAiAnalysis({
+          endpointPayload: {
             mode: "conglomerate",
             dataAsOf: state.marketPulse?.dataAsOf || null,
             conglomerates: state.marketPulse?.conglomerates || {},
-            allowDeterministicFallback: true,
-          }),
+          },
+          cacheKey: `conglomerate|${state.marketPulse?.dataAsOf || ""}`,
+          headerLabel: `Data per ${state.marketPulse?.dataAsOf || "—"}`,
         });
-        const data = await res.json();
-        const raw = String(data?.analysis || "Analisa belum tersedia.");
-        const fmtInline = (s) => esc(s)
-          .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
-          .replace(/(^|[\s(])\*([^*\n]+?)\*(?=[\s).,;:]|$)/g, "$1<em>$2</em>");
-        const html = raw
-          .split(/\r?\n/)
-          .map((line) => {
-            const tr = line.trim();
-            if (!tr) return "";
-            if (tr.startsWith("### ") || tr.startsWith("## ")) return `<h4>${fmtInline(tr.replace(/^#+\s*/, ""))}</h4>`;
-            if (tr.startsWith("- ") || tr.startsWith("* ")) return `<li>${fmtInline(tr.slice(2))}</li>`;
-            return `<p style="margin:4px 0">${fmtInline(tr)}</p>`;
-          })
-          .join("");
-        state.congAiText = html;
-        state.congAiMeta = `Sumber: ${data?.model || "AI"} · Data per ${data?.data_as_of || state.marketPulse?.dataAsOf || "—"}`;
+        state.congAiText = res.text;
+        state.congAiMeta = "";
         render();
       } catch (err) {
-        state.congAiText = `<p class="dn">Gagal memuat Insight AI: ${esc(err.message)}</p>`;
+        state.congAiText = `Gagal memuat Insight AI: ${err.message}`;
         state.congAiMeta = "";
         render();
       }

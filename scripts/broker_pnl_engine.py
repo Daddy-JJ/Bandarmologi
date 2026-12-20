@@ -4,7 +4,8 @@ from __future__ import annotations
 from math import isfinite
 from typing import Any, Mapping, Sequence
 
-DOMINANCE_NEUTRAL_THRESHOLD = 0.05
+from decision_engine import classify_market_dominance
+
 BUMN_BROKERS = {'CC', 'DX', 'NI', 'OD'}
 
 
@@ -234,11 +235,8 @@ def build_broker_pnl_and_charts(
             tv = b.get('tradeValue') if _num(b.get('tradeValue')) else b.get('value')
             fb, fs = b.get('foreignbuy'), b.get('foreignsell')
             fnet = int(round(fb - fs)) if (_num(fb) and _num(fs)) else None
-            if fnet is None or not _num(tv) or tv <= 0:
-                dom = None
-            else:
-                ratio = fnet / float(tv)
-                dom = 'N' if abs(ratio) < DOMINANCE_NEUTRAL_THRESHOLD else ('F' if ratio > 0 else 'D')
+            regime, _, _ = classify_market_dominance(fnet, tv)
+            dom = {'FOREIGN': 'F', 'DOMESTIC': 'D', 'NETRAL': 'N'}.get(regime)
             candles.append([d, o, h, l, c, vol, fnet, dom])
             candle_dates.append(d)
 

@@ -1,6 +1,8 @@
 import { getCache } from '@vercel/functions';
+import { checkSlidingRateLimit, readBoundedJson } from './_guard.js';
 
 const DEFAULT_MCP_URL = 'https://api.mesinsaham.id/mcp';
+const RPC_TIMEOUT_MS = 8000;
 const CACHE_TTL_SECONDS = 900;
 const CACHE_TTL_MS = CACHE_TTL_SECONDS * 1000;
 const MAX_CACHE_ENTRIES = 200;
@@ -49,26 +51,15 @@ export function resetMcpCache() {
   MCP_RATE_BUCKETS.clear();
 }
 
-function getClientIp(request) {
-  const fwd = request.headers.get('x-forwarded-for');
-  if (fwd) return fwd.split(',')[0].trim() || 'unknown';
-  return request.headers.get('x-real-ip') || 'local';
-}
-
 function checkRateLimit(request, limit = DEFAULT_RATE_LIMIT, now = Date.now()) {
-  if (!limit || limit <= 0) return null;
-  const ip = getClientIp(request);
-  const recent = (MCP_RATE_BUCKETS.get(ip) || []).filter((ts) => now - ts < RATE_WINDOW_MS);
-  if (recent.length >= limit) {
-    MCP_RATE_BUCKETS.set(ip, recent);
-    return Response.json(
-      { ok: false, error: 'Terlalu banyak permintaan ke proxy MCP. Coba lagi sebentar.' },
-      { status: 429, headers: { 'Retry-After': '60' } },
-    );
-  }
-  recent.push(now);
-  MCP_RATE_BUCKETS.set(ip, recent);
-  return null;
+  return checkSlidingRateLimit({
+    buckets: MCP_RATE_BUCKETS,
+    request,
+    limit,
+    windowMs: RATE_WINDOW_MS,
+    errorMessage: 'Terlalu banyak permintaan ke proxy MCP. Coba lagi sebentar.',
+    now,
+  });
 }
 
 function isAuthorizedRefresh(request, wantRefresh) {
@@ -208,10 +199,10 @@ export async function callMcpJsonRpc({
 
   let resp;
   try {
-    resp = await fetchImpl(url, { ...requestInit, signal: AbortSignal.timeout(15000) });
+    resp = await fetchImpl(url, { ...requestInit, signal: AbortSignal.timeout(RPC_TIMEOUT_MS) });
   } catch (firstErr) {
-    if (firstErr?.name === 'AbortError') throw firstErr;
-    resp = await fetchImpl(url, { ...requestInit, signal: AbortSignal.timeout(15000) });
+    if (firstErr?.name === 'AbortError' || firstErr?.name === 'TimeoutError') throw firstErr;
+    resp = await fetchImpl(url, { ...requestInit, signal: AbortSignal.timeout(RPC_TIMEOUT_MS) });
   }
 
   const text = await resp.text();
@@ -388,12 +379,9 @@ export async function handleMcpPost(
   const blocked = checkRateLimit(request, rateLimitMax);
   if (blocked) return blocked;
 
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: 'Body JSON tidak valid.' }, { status: 400 });
-  }
+  const parsed = await readBoundedJson(request);
+  if (parsed.error) return parsed.error;
+  const body = parsed.data;
 
   const action = body?.action || 'call';
   const refresh = isAuthorizedRefresh(request, Boolean(body?.refresh));

@@ -17,4 +17,8 @@ test('resolveStaticPath maps clean routes and blocks sensitive files, hidden pat
   assert.equal(resolveStaticPath('/vercel.json'), null);
   assert.equal(resolveStaticPath('/../package.json'), null);
   assert.equal(resolveStaticPath('/%2e%2e/package.json'), null);
+  assert.equal(resolveStaticPath('/adimology.html'), null);
+  assert.equal(resolveStaticPath('/data/adimology.json'), null);
+  assert.equal(resolveStaticPath('/cache/test.json'), null);
+  assert.equal(resolveStaticPath('/export/out.csv'), null);
 });

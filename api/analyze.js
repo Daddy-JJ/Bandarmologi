@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { checkSlidingRateLimit, readBoundedJson } from './_guard.js';
 
 export const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
 const DEFAULT_MODEL = FALLBACK_MODELS[0];
@@ -377,6 +378,12 @@ Format jawaban menjadi 3 subjudul:
 2) Konfluensi Aliran Asing & Anchor Broker 21D pada Anggota Grup
 3) Catatan Risiko & Guardrail (broker summary != beneficial owner resmi)`;
 
+const BROKER_PNL_SYSTEM_INSTRUCTION = `Anda adalah Analis Posisi Broker & Transaction P/L BEI berbahasa Indonesia.
+ATURAN ANTI-HALUSINASI (WAJIB):
+1. Hanya bahas angka dari JSON P/L broker (Realized P/L, Floating P/L, Net Lot, Avg Cost, Kemurnian/Purity, Jarak Harga vs Cost). Jangan mengarang rating A-D, Order Book, atau Altman Z yang tidak ada di payload.
+2. Ingatkan bahwa broker summary mencerminkan aktivitas perantara (bisa multi-klien Foreign -F dan Domestic -D), bukan kepemilikan penuh satu akun.
+3. Jawab padat dalam 3 bagian dengan ### dan bullet -: (1) Posisi Untung Teratas & Kemurnian, (2) Sisi Tekanan / Rugi Mengambang, (3) Risiko Churning & Guardrail.`;
+
 export function buildConglomeratePrompt(conglomerates = {}, dataAsOf = null, question = '') {
   const q = typeof question === 'string' ? question.trim().slice(0, 400) : '';
   const groups = (conglomerates?.groups || []).slice(0, 12).map((g) => ({
@@ -559,20 +566,14 @@ const ANALYZE_RATE_WINDOW_MS = 60_000;
 const DEFAULT_ANALYZE_RATE_LIMIT = 20;
 
 function checkAnalyzeRateLimit(request, limit = DEFAULT_ANALYZE_RATE_LIMIT, now = Date.now()) {
-  if (!limit || limit <= 0) return null;
-  const fwd = request.headers.get('x-forwarded-for');
-  const ip = (fwd ? fwd.split(',')[0].trim() : null) || request.headers.get('x-real-ip') || 'local';
-  const recent = (ANALYZE_RATE_BUCKETS.get(ip) || []).filter((ts) => now - ts < ANALYZE_RATE_WINDOW_MS);
-  if (recent.length >= limit) {
-    ANALYZE_RATE_BUCKETS.set(ip, recent);
-    return Response.json(
-      { error: 'Terlalu banyak permintaan analisa AI. Coba lagi dalam 1 menit.' },
-      { status: 429, headers: { 'Retry-After': '60' } },
-    );
-  }
-  recent.push(now);
-  ANALYZE_RATE_BUCKETS.set(ip, recent);
-  return null;
+  return checkSlidingRateLimit({
+    buckets: ANALYZE_RATE_BUCKETS,
+    request,
+    limit,
+    windowMs: ANALYZE_RATE_WINDOW_MS,
+    errorMessage: 'Terlalu banyak permintaan analisa AI. Coba lagi dalam 1 menit.',
+    now,
+  });
 }
 
 async function withTimeout(promise, ms, label) {
@@ -599,12 +600,9 @@ export async function handleAnalyzePost(
   const limited = checkAnalyzeRateLimit(request, rateLimitMax);
   if (limited) return limited;
 
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: 'Body JSON tidak valid.' }, { status: 400 });
-  }
+  const parsed = await readBoundedJson(request);
+  if (parsed.error) return parsed.error;
+  const body = parsed.data;
 
   const mode = ['radar', 'intel-bandar', 'conglomerate', 'broker-pnl'].includes(body?.mode) ? body.mode : 'decision';
   if (mode === 'radar') {
@@ -674,7 +672,9 @@ export async function handleAnalyzePost(
       ? BANDAR_INTEL_SYSTEM_INSTRUCTION
       : mode === 'conglomerate'
         ? CONGLOMERATE_SYSTEM_INSTRUCTION
-        : SYSTEM_INSTRUCTION;
+        : mode === 'broker-pnl'
+          ? BROKER_PNL_SYSTEM_INSTRUCTION
+          : SYSTEM_INSTRUCTION;
 
   const invoke = createInteraction || (async ({ model, attemptTimeoutMs }) => {
     const ai = new GoogleGenAI({

@@ -327,3 +327,42 @@ test('invokeMcp does not re-initialize warm session on 400/429 upstream errors',
   // Warm session must NOT trigger a second initialize on HTTP 429
   assert.equal(initCalls, 1);
 });
+
+test('invokeMcp does not retry on TimeoutError and handleMcpPost rejects oversized payloads with 413', async () => {
+  let calls = 0;
+  const timeoutFetch = async () => {
+    calls += 1;
+    const err = new Error('The operation timed out.');
+    err.name = 'TimeoutError';
+    throw err;
+  };
+  await assert.rejects(
+    () =>
+      invokeMcp({
+        url: 'https://api.mesinsaham.id/mcp',
+        apiKey: 'secret',
+        method: 'tools/call',
+        params: { name: 'get_data_coverage', arguments: {} },
+        fetchImpl: timeoutFetch,
+      }),
+    (err) => err.name === 'TimeoutError',
+  );
+  assert.equal(calls, 1, 'TimeoutError must not trigger an immediate second initialize/retry');
+
+  const prevKey = process.env.MCP_API_KEY;
+  process.env.MCP_API_KEY = 'secret';
+  try {
+    const hugeBody = JSON.stringify({ tool: 'get_data_coverage', pad: 'x'.repeat(270 * 1024) });
+    const res = await handleMcpPost(
+      new Request('http://127.0.0.1:8181/api/mcp', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.42' },
+        body: hugeBody,
+      }),
+    );
+    assert.equal(res.status, 413);
+  } finally {
+    if (prevKey === undefined) delete process.env.MCP_API_KEY;
+    else process.env.MCP_API_KEY = prevKey;
+  }
+});

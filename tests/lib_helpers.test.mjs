@@ -107,3 +107,16 @@ test('parseAiBlocks and parseInlineMarkdown convert raw ###, ***, **, *, and bac
   assert.doesNotMatch(renderedText, /\*/);
   assert.ok(messyTokens.some((t) => t.kind === 'strong_em' && t.text === 'net cost'));
 });
+
+test('regression guards: removed divergeBars, flowBars CSS classes, decision.js live MCP & safe markdown', () => {
+  assert.equal('divergeBars' in lib, false, 'unused divergeBars helper must be removed');
+  const bars = lib.flowBars({ '2026-12-01': 1e9, '2026-12-02': -5e8 }, ['2026-12-01', '2026-12-02']);
+  assert.match(bars, /class="bar buy"/);
+  assert.match(bars, /class="bar bar-sell"/);
+
+  const decSrc = fs.readFileSync(path.resolve('assets/js/decision.js'), 'utf8');
+  assert.match(decSrc, /callMcpTool\('get_daily_prices'/);
+  assert.doesNotMatch(decSrc, /'2026-12-04'/);
+  assert.doesNotMatch(decSrc, /d\?\.flow === 'moderate'/);
+  assert.match(decSrc, /d\?\.flow === 'strong' \|\| d\?\.flow === 'acc'/);
+});

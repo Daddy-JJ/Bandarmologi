@@ -411,6 +411,13 @@ def evaluate_radar_universe(
             is_finance=is_finance,
         )
         sensing['bootstrapStatus']['priceSessions'] = len(prices) or (drow.get('number_of_sessions', 0) if drow else 0)
+        tail5_bars = prices[-5:]
+        f5_diffs = [
+            float(b['foreignbuy']) - float(b['foreignsell'])
+            for b in tail5_bars
+            if _num(b.get('foreignbuy')) and _num(b.get('foreignsell'))
+        ]
+        sensing['foreignNet5d'] = sum(f5_diffs) if len(tail5_bars) == 5 and len(f5_diffs) == 5 else None
         sensing['inLq45'] = ticker in lq45_set
         sensing['inCore15'] = ticker in core_set
         sensing['isRadarDynamic'] = ticker not in lq45_set and ticker not in core_set

@@ -103,17 +103,11 @@ def load_inputs(raw: Path) -> list[dict[str, Any]]:
                 t_foreign[d] = fb - fs
 
         t_flows = by_ticker_map.setdefault(ticker, {})
-        has_legacy_pairs = ticker in prices
         for d, rows in (tstore.get('brokerTrades') or {}).items():
             if not d or d > snapshot or not isinstance(rows, list):
                 continue
-            # Preserve pair_flows_66 exact rows when present; append top net movers for newly tracked dates or new LQ45 tickers
-            keep_rows = sorted(
-                rows,
-                key=lambda r: abs(r.get('net_value') or 0),
-                reverse=True,
-            )[: (8 if has_legacy_pairs else 12)]
-            for r in keep_rows:
+            # Preserve pair_flows_66 exact rows when present; append all MCP broker rows so steady accumulators are never dropped
+            for r in rows:
                 code = r.get('broker_code')
                 if not code or (d, code) in t_flows:
                     continue

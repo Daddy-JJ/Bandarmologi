@@ -485,7 +485,7 @@ export function buildDecisionConfluenceSummary(d, intelItem = null, layer2Entry 
   const isInsufficient = d?.data_quality_status === 'insufficient' || d?.data_quality_status === 'stale';
 
   const evidenceFor = [];
-  if (d?.flow === 'strong' || d?.flow === 'moderate') {
+  if (d?.flow === 'strong' || d?.flow === 'acc') {
     evidenceFor.push(`Flow v1 berstatus ${flowLabel} pada fase ${phaseLabel} (skor audit ${d?.score?.total ?? '—'}/${d?.score?.max ?? 10}).`);
   }
   if (leader) {
@@ -1970,18 +1970,18 @@ function layer2ContextSection(ticker, l2, globalSources) {
   });
 
   btnTick.addEventListener('click', async () => {
+    const tryDate = srcs.tickDate;
+    if (!tryDate) {
+      liveBox.hidden = false;
+      liveBox.textContent = 'Tanggal tick selesai terbaru belum tersedia di snapshot.';
+      return;
+    }
     btnTick.disabled = true;
     liveBox.hidden = false;
-    liveBox.textContent = `Mengambil Tick Broker Flow, Intraday OFI (30m), & Large Trades ${ticker}…`;
+    liveBox.textContent = `Mengambil Tick Broker Flow, Intraday OFI (30m), & Large Trades ${ticker} (${tryDate})…`;
     try {
-      let tryDate = srcs.tickDate || '2026-12-04';
-      let tfRes = await callMcpTool('get_broker_flow_tick', { symbol: ticker, date: tryDate, limit: 15 });
-      let tfData = tfRes.data?.data;
-      if ((!tfData || !tfData.transaksi) && tryDate !== '2026-12-04') {
-        tryDate = '2026-12-04';
-        tfRes = await callMcpTool('get_broker_flow_tick', { symbol: ticker, date: tryDate, limit: 15 });
-        tfData = tfRes.data?.data;
-      }
+      const tfRes = await callMcpTool('get_broker_flow_tick', { symbol: ticker, date: tryDate, limit: 15 });
+      const tfData = tfRes.data?.data;
       const [ofiRes, ltRes] = await Promise.all([
         callMcpTool('get_order_flow_intraday', { symbol: ticker, date: tryDate, interval: 30 }),
         callMcpTool('get_large_trades', { symbol: ticker, date: tryDate, limit: 10 }),
@@ -2389,13 +2389,8 @@ function candlestickBrokerChartSection(ticker, bundle, cal) {
           liveLoading = true;
           renderAll();
           try {
-            const resp = await fetch('api/mcp', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ tool: 'get_daily_prices', args: { symbol: ticker, limit: 250 } }),
-            });
-            const j = await resp.json().catch(() => null);
-            const rawList = Array.isArray(j?.data) ? j.data : Array.isArray(j?.result?.data) ? j.result.data : [];
+            const j = await callMcpTool('get_daily_prices', { symbol: ticker, limit: 250 });
+            const rawList = Array.isArray(j?.data?.data) ? j.data.data : Array.isArray(j?.data) ? j.data : [];
             if (rawList.length) {
               const sorted = [...rawList].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
               liveExtendedCandles = sorted.filter((r) => r.date && r.open > 0 && r.high > 0 && r.low > 0 && r.close > 0).map((r) => {
@@ -2406,8 +2401,8 @@ function candlestickBrokerChartSection(ticker, bundle, cal) {
                 return [r.date, r.open, r.high, r.low, r.close, r.volume || 0, fn, dom];
               });
             }
-          } catch {
-            // Keep local 3M candles cleanly if /api/mcp unavailable offline
+          } catch (err) {
+            readoutBar.replaceChildren(el('span', `Chart ${tf} Live belum tersedia (${err.message}); menampilkan data 3M lokal.`, 'desk-muted'));
           } finally {
             liveLoading = false;
           }
@@ -2971,19 +2966,17 @@ function brokerPnlSection(ticker, bundle) {
     aiBtn.disabled = true;
     aiBtn.textContent = 'Menganalisa P/L…';
     try {
-      const res = await fetch('api/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const res = await requestAiAnalysis({
+        endpointPayload: {
           mode: 'broker-pnl',
           ticker,
           dataAsOf: brokerPnlPayload?.dataAsOf || null,
           pnl,
-          allowDeterministicFallback: true,
-        }),
+        },
+        cacheKey: `broker-pnl|${ticker}|${brokerPnlPayload?.dataAsOf || ''}|${activeWin}`,
+        headerLabel: `${ticker} · Broker P/L (${brokerPnlPayload?.dataAsOf || '—'})`,
       });
-      const j = await res.json();
-      aiText = j?.analysis || 'Analisa P/L tidak tersedia.';
+      aiText = res.text;
       renderPnl();
     } catch (e) {
       aiText = `Gagal memuat analisa AI P/L: ${e.message}`;

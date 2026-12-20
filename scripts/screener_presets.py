@@ -58,12 +58,21 @@ def evaluate_item_presets(
         (x.get('tiltLabelId') for x in (rs, bs, fb_tilt) if x.get('tiltLabelId') and x.get('tiltLabelId') != 'BELUM TERUKUR'),
         'BELUM TERUKUR',
     )
-    strength_ratio = next((x.get('strengthRatio') for x in (rs, bs, fb_tilt) if _num(x.get('strengthRatio'))), None)
+    tilt_strength = next(
+        (
+            x.get('netTilt') if _num(x.get('netTilt')) else x.get('strengthRatio')
+            for x in (rs, bs, fb_tilt)
+            if _num(x.get('netTilt')) or _num(x.get('strengthRatio'))
+        ),
+        None,
+    )
 
     sensing_tag = item.get('sensingTag') or rad.get('sensingTag') or ''
     chg_1d = rad.get('changePct')
     fn_1d = rad.get('foreignNet1d')
     fn_5d = rad.get('foreignNet5d')
+    obi5 = (rad.get('orderBook') or {}).get('obi5')
+    local_tick_pct = (rad.get('tickFlow') or {}).get('localNetPct')
     leader_orig = leader.get('brokerOrigin')
     leader_cons = leader.get('consistency')
     gap_pct = pos.get('costGapPct')
@@ -78,7 +87,7 @@ def evaluate_item_presets(
         presets.append('confluence_2x')
     if is_intel_acc and (_num(chg_1d) and -2.0 <= chg_1d <= 3.0):
         presets.append('quiet_accumulation')
-    if tilt_id == 'DOMINAN AKUMULASI' and (_num(strength_ratio) and strength_ratio >= 0.65):
+    if tilt_id == 'DOMINAN AKUMULASI' and ((_num(tilt_strength) and tilt_strength >= 0.45) or (_num(obi5) and obi5 >= 0.35)):
         presets.append('intensity_accumulation')
     if is_dist or (_num(fn_1d) and fn_1d <= -20e9):
         presets.append('waspada')
@@ -86,6 +95,7 @@ def evaluate_item_presets(
     # 2. Retail / Domestic Flow
     if _num(fn_1d) and fn_1d > 5e9:
         presets.append('retail_sell_foreign_buy')
+    if (_num(local_tick_pct) and local_tick_pct <= -5.0) or (_num(fn_1d) and fn_1d > 5e9 and _num(fn_5d) and fn_5d > 15e9):
         presets.append('retail_distribution')
     if _num(fn_1d) and fn_1d < -5e9:
         presets.append('retail_accumulation')

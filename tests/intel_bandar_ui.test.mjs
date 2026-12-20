@@ -222,4 +222,5 @@ test('unified Screener Terpadu page provides 3 pillars, why-watch reasoning, wat
     filterIntelItems(presetItems, { lens: 'all', preset: 'foreign_accumulation' }).map((x) => x.ticker),
     ['BREN'],
   );
+  assert.doesNotMatch(js, /function setMenu\(/, 'mobile menu wiring is owned exclusively by desk-theme.js');
 });

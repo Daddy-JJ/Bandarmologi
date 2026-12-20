@@ -5,6 +5,10 @@
 .env
 .env.*
 data/raw/
+data/adimology*
+adimology.html
+cache/
+export/
 tests/
 scripts/
 docs/

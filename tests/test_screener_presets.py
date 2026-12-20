@@ -50,6 +50,37 @@ class TestScreenerPresets(unittest.TestCase):
         self.assertTrue(len(card['checks']) >= 3)
         self.assertAlmostEqual(card['relVsIhsgPct'], 6.5, places=1)
 
+    def test_intensity_uses_net_tilt_and_retail_dist_is_distinct(self):
+        item = {
+            'ticker': 'BMRI',
+            'status': 'ok',
+            'inCore15': True,
+            'flowPulse': {'phase': 'STEADY', 'localNetPct': -1.2},
+            'confluence2x': {'valid': False},
+            'positionContext': {'costZone': 'AT_BANDAR_COST', 'costGapPct': 0.8},
+            'campaign': {'leader': {'brokerCode': 'KZ', 'brokerOrigin': 'foreign', 'netValue': 40_000_000_000, 'netCost': 5800, 'consistency': 0.72, 'coverage': 0.9}},
+            'recentStrength': {'netTilt': 0.48, 'tiltLabelId': 'DOMINAN AKUMULASI'},
+        }
+        res = evaluate_item_presets(
+            item=item,
+            radar_row={'ticker': 'BMRI', 'sensingScore': 68, 'foreignNet1d': 8_000_000_000, 'foreignNet5d': 6_000_000_000, 'changePct': 1.1, 'tradeValue': 120_000_000_000},
+            ihsg_ret_20d=0.0,
+            ticker_ret_20d=1.5,
+            grup_name=None,
+        )
+        self.assertIn('intensity_accumulation', res['presets'])
+        self.assertIn('retail_sell_foreign_buy', res['presets'])
+        self.assertNotIn('retail_distribution', res['presets'])
+
+        heavy_dist = evaluate_item_presets(
+            item={**item, 'flowPulse': {'phase': 'STEADY', 'localNetPct': -6.2}},
+            radar_row={'ticker': 'BMRI', 'sensingScore': 68, 'foreignNet1d': 8_000_000_000, 'foreignNet5d': 18_000_000_000, 'changePct': 1.1, 'tradeValue': 120_000_000_000},
+            ihsg_ret_20d=0.0,
+            ticker_ret_20d=1.5,
+            grup_name=None,
+        )
+        self.assertIn('retail_distribution', heavy_dist['presets'])
+
 
 if __name__ == '__main__':
     unittest.main()

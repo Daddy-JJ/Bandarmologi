@@ -8,7 +8,7 @@ import {
   loadCustomWatchlist,
   parseWatchlistTickers,
   saveCustomWatchlist,
-} from '../assets/js/radar.js';
+} from '../assets/js/lib.js';
 
 const FIXTURES = [
   {

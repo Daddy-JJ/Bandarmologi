@@ -7,14 +7,14 @@
   },
   "scripts": {
     "dev": "node scripts/dev_server.mjs",
-    "test:py": "python -m unittest discover -s tests -v",
+    "test:py": "node scripts/py_run.mjs -m unittest discover -s tests -v",
     "test:api": "node --test tests/*.test.mjs",
-    "verify": "npm run test:py && npm run test:api && node --check api/mcp.js api/analyze.js scripts/dev_server.mjs assets/js/lib.js assets/js/app.js assets/js/decision.js assets/js/radar.js assets/js/intel-bandar.js assets/js/desk-theme.js && python -m compileall -q scripts tests",
-    "ingest:mcp": "python scripts/ingest_mcp.py",
-    "update:daily": "python scripts/daily_update.py --allow-catchup",
-    "build:data": "python scripts/build_data.py && python scripts/build_decisions.py && python scripts/build_radar.py && python scripts/build_bandar_intel.py && python scripts/build_market_pulse.py && python scripts/build_broker_pnl.py",
-    "fetch:adimology": "python scripts/fetch_adimology.py --from-file data/adimology_universe.txt --sessions 246",
-    "build:adimology": "python scripts/build_adimology.py && python scripts/compare_adimology_baseline.py && python scripts/validate_adimology.py && python scripts/validate_adimology_strict.py && python scripts/build_adimology_page.py"
+    "verify": "npm run test:py && npm run test:api && node --check api/_guard.js api/mcp.js api/analyze.js scripts/dev_server.mjs scripts/py_run.mjs assets/js/lib.js assets/js/app.js assets/js/decision.js assets/js/intel-bandar.js assets/js/desk-theme.js && node scripts/py_run.mjs -m compileall -q scripts tests",
+    "ingest:mcp": "node scripts/py_run.mjs scripts/ingest_mcp.py",
+    "update:daily": "node scripts/py_run.mjs scripts/daily_update.py --allow-catchup",
+    "build:data": "node scripts/py_run.mjs --chain scripts/build_data.py scripts/build_decisions.py scripts/build_radar.py scripts/build_bandar_intel.py scripts/build_market_pulse.py scripts/build_broker_pnl.py",
+    "fetch:adimology": "node scripts/py_run.mjs scripts/fetch_adimology.py --from-file data/adimology_universe.txt --sessions 246",
+    "build:adimology": "node scripts/py_run.mjs --chain scripts/build_adimology.py scripts/compare_adimology_baseline.py scripts/validate_adimology.py scripts/validate_adimology_strict.py scripts/build_adimology_page.py"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

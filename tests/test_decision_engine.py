@@ -1,9 +1,11 @@
 import json
 from datetime import date, timedelta
+from pathlib import Path
 import unittest
 
 from scripts.decision_contract import validate_snapshot
-from scripts.decision_engine import build_market_dominance_series, evaluate
+from scripts.decision_engine import build_market_dominance_series, classify_market_dominance, evaluate
+from scripts.decision_inputs import load_inputs
 
 
 def bar(d, o, h, l, c, v=1000):
@@ -273,6 +275,28 @@ def test_market_dominance_series_classification_and_missing():
         live = json.load(f)
     sample = live['decisions'][0]['calendar']
     assert 'dominance' in sample and len(sample['dominance']) == len(sample['dates'])
+
+
+def test_load_inputs_preserves_all_mcp_broker_rows_for_coverage():
+    inputs = load_inputs(Path('data/raw'))
+    bbri = next((x for x in inputs if x['ticker'] == 'BBRI'), None)
+    assert bbri is not None, 'BBRI must be present in loaded inputs'
+    out = evaluate(
+        bbri['ticker'],
+        bbri['bars'],
+        bbri['flows'],
+        bbri['sessions'],
+        bbri['as_of'],
+        '2026-12-16T00:00:00+07:00',
+        foreign=bbri['foreign'],
+        ihsg=bbri['ihsg'],
+        holidays=bbri['holidays'],
+    )
+    assert out['flow'] in ('strong', 'acc', 'mixed', 'dist'), f"Expected real flow verdict for BBRI, got {out['flow']}"
+    assert out['flow'] != 'insufficient'
+    assert classify_market_dominance(6_000_000_000, 100_000_000_000) == ('FOREIGN', 6.0, None)
+    assert classify_market_dominance(-6_000_000_000, 100_000_000_000) == ('DOMESTIC', -6.0, None)
+    assert classify_market_dominance(None, 100_000_000_000) == (None, None, 'no_foreign_flow')
 
 
 if __name__ == '__main__':
