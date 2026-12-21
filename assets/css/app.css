@@ -794,3 +794,68 @@ table.cal tr.c-band .c-note b { color: var(--color-foreground); font-weight: 500
 @media (max-width: 820px) {
   .sent-grid, .split-pro { grid-template-columns: 1fr; }
 }
+
+/* ---------- Shared Workspace Tabs (Screener & Decision Cockpit) ---------- */
+.desk-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-card);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.desk-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-muted-foreground);
+  font-family: var(--font-heading);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.desk-tab:hover {
+  color: var(--color-foreground);
+  background: var(--color-muted);
+}
+.desk-tab:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.desk-tab[aria-selected="true"] {
+  color: var(--color-foreground);
+  background: color-mix(in srgb, var(--color-accent) 16%, var(--color-card));
+  border-color: color-mix(in srgb, var(--color-accent) 48%, var(--color-border));
+}
+.desk-tab-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-muted);
+  color: var(--color-muted-foreground);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.desk-tab[aria-selected="true"] .desk-tab-count {
+  color: var(--color-foreground);
+  background: color-mix(in srgb, var(--color-accent) 22%, var(--color-background));
+}
+.desk-tabpanel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.desk-tabpanel[hidden] {
+  display: none !important;
+}

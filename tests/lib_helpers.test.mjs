@@ -126,3 +126,32 @@ test('regression guards: removed divergeBars, flowBars CSS classes, decision.js 
   const idxHtml = fs.readFileSync(path.resolve('index.html'), 'utf8');
   assert.match(idxHtml, /desk-theme\.js/);
 });
+
+test('DESIGN.md guard: user-facing HTML/JS avoids developer jargon and UNLOCKED labels', () => {
+  const forbidden = [
+    /UNLOCKED/,
+    /🔓/,
+    /GEMINI_API_KEY/,
+    /\.env\.local/,
+    /Cache HIT/,
+    /Sisa kuota/,
+    /python scripts\//,
+    /npm run build:data/,
+  ];
+  const targets = [
+    'index.html',
+    'decision.html',
+    'intel-bandar.html',
+    'assets/js/app.js',
+    'assets/js/decision.js',
+    'assets/js/intel-bandar.js',
+    'assets/js/lib.js',
+    'assets/js/desk-theme.js',
+  ];
+  for (const rel of targets) {
+    const src = fs.readFileSync(path.resolve(rel), 'utf8');
+    for (const pat of forbidden) {
+      assert.doesNotMatch(src, pat, `${rel} must not expose developer string ${pat}`);
+    }
+  }
+});

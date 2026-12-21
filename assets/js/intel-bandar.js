@@ -21,7 +21,7 @@ const STATUS_META = {
   ok: { label: 'Akumulator Valid', tone: 'good' },
   no_campaign: { label: 'Gagal Gate 21D', tone: 'wait' },
   insufficient_window: { label: 'Data Belum Cukup', tone: 'unavail' },
-  bootstrap: { label: 'Bootstrap', tone: 'unavail' },
+  bootstrap: { label: 'Histori Singkat', tone: 'unavail' },
   insufficient: { label: 'Tidak Cukup', tone: 'unavail' },
 };
 
@@ -57,11 +57,11 @@ const LENS_META = {
   },
   smart_money: {
     badge: 'Screening Smart Money',
-    explain: 'Menampilkan kandidat dengan sinyal <b>Akumulasi Awal Kuat</b> atau <b>Pantau Smart Money</b> (skor Sensing 0–100 dari asing harian, Order Book OBI5, Tick OFI, &amp; Altman Z). Emiten <i>Bootstrap (&lt;10 sesi)</i> tetap terlihat dengan catatan kehati-hatian.',
+    explain: 'Menampilkan kandidat dengan sinyal <b>Akumulasi Awal Kuat</b> atau <b>Pantau Smart Money</b> (skor Sensing 0–100 dari asing harian, Order Book OBI5, Tick OFI, &amp; Altman Z). Emiten <i>Histori Singkat (&lt;10 sesi)</i> tetap terlihat dengan catatan kehati-hatian.',
   },
   intel_bandar: {
     badge: 'Screening Intel Bandar 21D',
-    explain: 'Menampilkan hasil validasi <b>Akumulator Inti 21 Sesi</b> (Top-3 net buyer ≥1% volume, cakupan ≥80%, konsistensi beli ≥55%). Gunakan dropdown Status untuk melihat kandidat gagal gate atau bootstrap 21D.',
+    explain: 'Menampilkan hasil validasi <b>Akumulator Inti 21 Sesi</b> (Top-3 net buyer ≥1% volume, cakupan ≥80%, konsistensi beli ≥55%). Gunakan dropdown Status untuk melihat kandidat gagal gate atau histori singkat 21D.',
   },
   all: {
     badge: 'Semua Terpantau',
@@ -170,7 +170,7 @@ export function buildWhyWatchReason(item, radarRow = null, lens = 'all') {
 
   const caveats = [];
   if (boot?.isBootstrapping && (lens === 'smart_money' || item?.status === 'bootstrap')) {
-    caveats.push(`Bootstrap ${boot.observedFlowSessions ?? 0}/${boot.requiredFlowSessions ?? 10} sesi`);
+    caveats.push(`Histori singkat ${boot.observedFlowSessions ?? 0}/${boot.requiredFlowSessions ?? 10} sesi`);
   } else if (item?.status === 'bootstrap' && lens !== 'smart_money') {
     caveats.push(`Histori 21D baru ${item.observedFlowSessions ?? 0}/21 sesi`);
   }
@@ -295,7 +295,7 @@ export function buildTraderTakeaway(item, decisionRow = null, layer2Row = null, 
   const phase = pulse.phase || 'UNAVAILABLE';
   const rating = decisionRow?.rating || item?.decisionRating || null;
   const action = decisionRow?.decision || item?.decisionAction || null;
-  const actionLabel = DECISION_ACTION_LABEL[action] || (rating ? `Rating ${rating}` : 'Bootstrap / Belum Terklasifikasi');
+  const actionLabel = DECISION_ACTION_LABEL[action] || (rating ? `Rating ${rating}` : 'Histori Singkat / Belum Terklasifikasi');
   const ob = layer2Row?.orderBook || null;
   const fund = layer2Row?.fundamentals || null;
   const tf = layer2Row?.tickFlow || null;
@@ -305,7 +305,7 @@ export function buildTraderTakeaway(item, decisionRow = null, layer2Row = null, 
   const evidenceFor = [];
   const blockersAndRisks = [];
   if (isBootstrap) {
-    blockersAndRisks.push(`Data masih bootstrap/parsial (${item?.observedFlowSessions ?? 0}/21 sesi broker flow) — belum layak dijadikan pijakan tren 21D.`);
+    blockersAndRisks.push(`Data masih histori singkat/parsial (${item?.observedFlowSessions ?? 0}/21 sesi broker flow) — belum layak dijadikan pijakan tren 21D.`);
   }
   if (item?.confluence2x?.valid) {
     evidenceFor.push(`${item.confluence2x.label || 'Konfluensi 2x'}: Radar Smart Money (${item.sensingScore ?? '—'}/100) sejalan dengan Akumulator Inti 21D.`);
@@ -388,7 +388,7 @@ export function buildTraderTakeaway(item, decisionRow = null, layer2Row = null, 
   }
 
   let postureTone = 'unavail';
-  let postureLabel = 'Bootstrap / Data Belum Cukup';
+  let postureLabel = 'Histori Singkat / Data Belum Cukup';
   let headline = `${ticker}: Histori 21D masih parsial — gunakan hanya sebagai radar awal hingga sesi mencukupi.`;
 
   if (!isBootstrap) {
@@ -636,6 +636,10 @@ export function initIntelBandarPage() {
   const wlCardsSec = document.getElementById('watchlist-cards-sec');
   const wlCardsGrid = document.getElementById('watchlist-cards-grid');
   const wlCardsCount = document.getElementById('wl-cards-count');
+  const tabCountWl = document.getElementById('tab-count-wl');
+  const workspaceTabs = document.getElementById('intel-workspace-tabs');
+  const glossaryEl = document.getElementById('intel-glossary');
+  const glossaryLink = document.getElementById('toggle-glossary-link');
   const presetGroupsHost = document.getElementById('preset-groups-host');
   const presetClearBtn = document.getElementById('preset-clear-btn');
 
@@ -741,7 +745,7 @@ export function initIntelBandarPage() {
 
     const s = payload.summary || {};
     if (universeLineEl) {
-      universeLineEl.innerHTML = `<span><b>${esc(s.totalTracked ?? items.length)} emiten</b> (${esc(s.windowEvaluatedCount ?? 0)} siap 21D · ${esc(s.bootstrapCount ?? 0)} bootstrap) · <b>Guardrail:</b> Broker summary ≠ beneficial owner; proyeksi R1/Maks terbatas ATR14 &amp; bukan pengganti Stop Loss.</span>`;
+      universeLineEl.innerHTML = `<span><b>${esc(s.totalTracked ?? items.length)} emiten</b> (${esc(s.windowEvaluatedCount ?? 0)} siap 21D · ${esc(s.bootstrapCount ?? 0)} histori singkat) · <b>Guardrail:</b> Broker summary ≠ beneficial owner; proyeksi R1/Maks terbatas ATR14 &amp; bukan pengganti Stop Loss.</span>`;
     }
     if (guardrailLegendEl) {
       guardrailLegendEl.innerHTML = brokerLegendHtml();
@@ -828,7 +832,7 @@ export function initIntelBandarPage() {
       ? ` <span class="conf-2x-pill ${item.confluence2x.tier === 'WATCH' ? 'is-watch' : ''}" title="${esc(item.confluence2x.label || 'Konfluensi 2x')}">CONFLUENCE 2X</span>`
       : '';
     detailTitle.innerHTML = `${esc(item.ticker)} — Laporan Posisi &amp; Alasan Screening ${badge(stMeta.label, stMeta.tone)}${confPill}`;
-    detailSub.textContent = `Close ${fmtPrice(item.lastClose)} · As Of ${item.dataAsOf || '—'} · Sensing ${item.sensingScore ?? '—'}/100 · Decision v1: Rating ${item.decisionRating || '—'} (${item.decisionAction || 'Bootstrap'})`;
+    detailSub.textContent = `Close ${fmtPrice(item.lastClose)} · As Of ${item.dataAsOf || '—'} · Sensing ${item.sensingScore ?? '—'}/100 · Rating ${item.decisionRating || '—'} (${item.decisionAction || 'Histori Singkat'})`;
     detailActions.innerHTML = `<a class="btn-primary-sm" href="decision.html?ticker=${encodeURIComponent(item.ticker)}">Buka Stock Cockpit (Entry &amp; SL) →</a>`;
 
     const takeaway = buildTraderTakeaway(item, decRow, l2Row, layer2Sources || radarData?.sources);
@@ -864,7 +868,7 @@ export function initIntelBandarPage() {
     const altmanZona = fn?.altmanZona ?? fn?.altman_zona;
     const perTtm = fn?.perTtm ?? fn?.per_ttm;
     const bootTxt = rRow?.bootstrapStatus?.isBootstrapping
-      ? `Bootstrap ${rRow.bootstrapStatus.observedFlowSessions ?? 0}/${rRow.bootstrapStatus.requiredFlowSessions ?? 10} sesi`
+      ? `Histori singkat ${rRow.bootstrapStatus.observedFlowSessions ?? 0}/${rRow.bootstrapStatus.requiredFlowSessions ?? 10} sesi`
       : 'Riwayat Radar Lengkap';
     const smReasons = (rRow?.sensingReasons || []).map((x) => `<li>${esc(x)}</li>`).join('');
 
@@ -962,18 +966,34 @@ export function initIntelBandarPage() {
     }
   }
 
+  function setIntelTab(tabKey) {
+    const valid = ['screening', 'watchlist', 'flow', 'ai'];
+    const active = valid.includes(tabKey) ? tabKey : 'screening';
+    if (workspaceTabs) {
+      for (const btn of workspaceTabs.querySelectorAll('[data-intel-tab]')) {
+        btn.setAttribute('aria-selected', String(btn.dataset.intelTab === active));
+      }
+    }
+    for (const k of valid) {
+      const panelEl = document.getElementById(`panel-intel-${k}`);
+      if (panelEl) panelEl.hidden = k !== active;
+    }
+  }
+
   function renderWatchlistCards() {
     if (!wlCardsSec || !wlCardsGrid || !payload) return;
     const cards = (payload.items || [])
       .filter((it) => (it.watchlistCard?.passed ?? 0) >= 2)
       .sort((a, b) => (b.watchlistCard?.passed ?? 0) - (a.watchlistCard?.passed ?? 0) || (b.sensingScore ?? 0) - (a.sensingScore ?? 0))
       .slice(0, 5);
+    const fullCnt = (payload.items || []).filter((it) => (it.watchlistCard?.passed ?? 0) === 3).length;
+    if (tabCountWl) tabCountWl.textContent = String(cards.length);
     if (!cards.length) {
-      wlCardsSec.hidden = true;
+      wlCardsGrid.innerHTML = '<div class="desk-muted">Belum ada kandidat yang lolos minimal 2/3 aturan watchlist saat ini.</div>';
+      if (wlCardsCount) wlCardsCount.textContent = '0 lolos 3/3';
       return;
     }
     wlCardsSec.hidden = false;
-    const fullCnt = (payload.items || []).filter((it) => (it.watchlistCard?.passed ?? 0) === 3).length;
     if (wlCardsCount) wlCardsCount.textContent = `${fullCnt} lolos 3/3`;
 
     wlCardsGrid.innerHTML = cards.map((it) => {
@@ -1112,7 +1132,7 @@ export function initIntelBandarPage() {
             ${confBadge}
             ${coreSet.has(item.ticker) ? '<span class="mini-pill core">Inti</span>' : ''}
             ${item.inLq45 ? '<span class="mini-pill lq45">LQ45</span>' : ''}
-            ${boot?.isBootstrapping ? `<span class="mini-pill boot">Boot ${boot.observedFlowSessions ?? 0}/${boot.requiredFlowSessions ?? 10}</span>` : ''}
+            ${boot?.isBootstrapping ? `<span class="mini-pill boot" title="Histori singkat: baru ${boot.observedFlowSessions ?? 0} dari ${boot.requiredFlowSessions ?? 10} sesi flow">Histori ${boot.observedFlowSessions ?? 0}/${boot.requiredFlowSessions ?? 10}</span>` : ''}
           </div>
         </div>
       </td>`;
@@ -1291,12 +1311,12 @@ export function initIntelBandarPage() {
   });
 
   wlCopyBtn?.addEventListener('click', async () => {
-    const jsonText = JSON.stringify(draftWatchlist);
+    const text = draftWatchlist.join(', ');
     try {
-      await navigator.clipboard.writeText(jsonText);
-      if (wlFeedback) wlFeedback.textContent = `JSON core15 (${draftWatchlist.length} emiten) disalin ke clipboard.`;
+      await navigator.clipboard.writeText(text);
+      if (wlFeedback) wlFeedback.textContent = `${draftWatchlist.length} kode emiten disalin ke clipboard.`;
     } catch {
-      if (wlFeedback) wlFeedback.textContent = `Salin manual JSON ini: ${jsonText}`;
+      if (wlFeedback) wlFeedback.textContent = `Salin manual daftar ini: ${text}`;
     }
   });
 
@@ -1335,9 +1355,8 @@ export function initIntelBandarPage() {
         limit: 8,
       });
       const rows = json.data?.data || [];
-      const cacheNote = json.cached ? ' · Cache HIT' : ` · Sisa kuota: ${json.data?.meta?.sisa_hari_ini ?? '?'}/100`;
       brokerOut.innerHTML = rows.length
-        ? `<strong>Top Beli Broker ${esc(broker)} (${esc(json.data?.tanggal || tickDate || 'terbaru')}${esc(cacheNote)}):</strong> `
+        ? `<strong>Top Beli Broker ${esc(broker)} (${esc(json.data?.tanggal || tickDate || 'terbaru')}):</strong> `
           + rows.slice(0, 6).map((r) => `<a class="ticker-link" href="decision.html?ticker=${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a> <span class="${signCls(r.net_rp)}">${fmtIDR(r.net_rp)}</span>`).join(' · ')
         : `Tidak ada akumulasi menonjol untuk broker ${esc(broker)} pada ${esc(tickDate || 'tanggal tersebut')}.`;
     } catch (err) {
@@ -1357,7 +1376,7 @@ export function initIntelBandarPage() {
     btnLiveAmOb.disabled = true;
     if (liveAmBox) {
       liveAmBox.hidden = false;
-      liveAmBox.textContent = `Mengambil sapuan Order Book slot AM (${amDate || 'terbaru'}) via /api/mcp (cached 15m)…`;
+      liveAmBox.textContent = `Mengambil data Order Book sesi pagi (${amDate || 'terbaru'})…`;
     }
     try {
       const json = await callMcpTool('scan_orderbook', {
@@ -1370,7 +1389,7 @@ export function initIntelBandarPage() {
       });
       const rows = json.data?.data || [];
       if (liveAmBox) {
-        liveAmBox.innerHTML = `<strong>Potret Live Order Book Slot AM (${esc(json.data?.tanggal || amDate || 'terbaru')}${json.cached ? ' · Cache HIT' : ''}):</strong> `
+        liveAmBox.innerHTML = `<strong>Potret Live Order Book Slot AM (${esc(json.data?.tanggal || amDate || 'terbaru')}):</strong> `
           + (rows.length
             ? rows.map((r) => `<a class="ticker-link" href="decision.html?ticker=${encodeURIComponent(r.symbol)}">${esc(r.symbol)}</a> OBI5 ${r.obi5 > 0 ? '+' : ''}${num(r.obi5, 2)} (${fmtPrice(r.last)})`).join(' · ')
             : 'Data slot AM belum tersedia.');
@@ -1397,12 +1416,37 @@ export function initIntelBandarPage() {
     });
   }
 
-  // --- Event wiring for Pillars, Lens Switcher, Filters, Table, and AI ---
+  // --- Event wiring for Pillars, Tabs, Lens Switcher, Filters, Table, and AI ---
+  workspaceTabs?.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('button[data-intel-tab]');
+    if (!btn) return;
+    setIntelTab(btn.dataset.intelTab);
+  });
+  workspaceTabs?.addEventListener('keydown', (e) => {
+    const tabs = [...workspaceTabs.querySelectorAll('button[data-intel-tab]')];
+    const idx = tabs.indexOf(document.activeElement);
+    if (idx < 0) return;
+    let next = -1;
+    if (e.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = tabs.length - 1;
+    if (next >= 0) {
+      e.preventDefault();
+      tabs[next].focus();
+      setIntelTab(tabs[next].dataset.intelTab);
+    }
+  });
+  glossaryLink?.addEventListener('click', () => {
+    if (glossaryEl) glossaryEl.open = true;
+  });
+
   defsWrap?.addEventListener('click', (e) => {
     const pickBtn = e.target.closest?.('button[data-pick-ticker]');
     if (pickBtn && payload) {
       const sym = pickBtn.dataset.pickTicker;
       const lens = pickBtn.dataset.pickLens;
+      setIntelTab('screening');
       if (lens) setActiveLens(lens);
       const hit = payload.items.find((x) => x.ticker === sym);
       if (hit) {
@@ -1414,7 +1458,10 @@ export function initIntelBandarPage() {
     const lensBtn = e.target.closest?.('button[data-select-lens]');
     const card = e.target.closest?.('.pillar-card[data-lens-card]');
     const nextLens = lensBtn?.dataset?.selectLens || card?.dataset?.lensCard;
-    if (nextLens) setActiveLens(nextLens);
+    if (nextLens) {
+      setIntelTab('screening');
+      setActiveLens(nextLens);
+    }
   });
 
   viewModeWrap?.addEventListener('click', (e) => {
@@ -1480,6 +1527,7 @@ export function initIntelBandarPage() {
       lensExplainEl.innerHTML = `Preset <b>${esc(meta.label)}</b>: ${esc(meta.desc)}`;
     }
     renderPresetSidebar();
+    setIntelTab('screening');
     renderTable();
     document.getElementById('screener-workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
@@ -1516,8 +1564,8 @@ export function initIntelBandarPage() {
     aiBtn.disabled = true;
     aiBtn.textContent = 'Menyusun Analisa AI…';
     renderAiMarkdown(aiOut, useRadarMode
-      ? 'Menghubungi Gemini Fast-First (dengan fallback deterministik) untuk Resume 3 Screener…'
-      : `Menghubungi Gemini Fast-First untuk ${item.ticker}…`);
+      ? 'Menyusun ringkasan 3 lensa screener hari ini…'
+      : `Menyusun analisa ${item.ticker}…`);
     const submitMode = useRadarMode ? 'radar' : 'intel-bandar';
     try {
       const reqBody = useRadarMode
@@ -1633,7 +1681,7 @@ export function initIntelBandarPage() {
       updateUniverseOptionLabel();
 
       if (stampDate) stampDate.textContent = payload.dataAsOf || '—';
-      if (sideAsof) sideAsof.textContent = `EOD ${payload.dataAsOf || '—'} · Rules ${payload.rulesVersion || ''}`;
+      if (sideAsof) sideAsof.textContent = `Data per ${payload.dataAsOf || '—'}`;
       if (countIntel) {
         const cfCount = payload.summary?.confluence2xCount;
         countIntel.textContent = String(cfCount ?? payload.summary?.validLeaderCount ?? payload.items?.length ?? '—');

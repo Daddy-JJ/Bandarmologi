@@ -35,8 +35,8 @@ const ROUTES = {
   kampanye: { title: "Kampanye broker", sub: "Durasi, net cost, dan arah posisi tiap pasangan" },
   serok: { title: "Serok di bawah", sub: "Cost broker vs harga pasar — siapa masih menyerap" },
   asing: { title: "Asing vs Domestik", sub: "Arus mingguan, akumulasi kumulatif vs IHSG, & divergensi" },
-  akumulasi: { title: "Akumulasi / Distribusi Pro", sub: "Split Asing vs Domestik (Top Buy/Sell) & Net Dominasi Explorer" },
-  konglomerasi: { title: "Konglomerasi & Anchor Flow", sub: "Peta 12 grup konglomerasi BEI, Insight AI Grup, & Anchor Broker 21D" },
+  akumulasi: { title: "Akumulasi / Distribusi", sub: "Peringkat beli/jual Asing vs Domestik & dominasi arus bersih" },
+  konglomerasi: { title: "Konglomerasi & Anchor Flow", sub: "Peta 12 grup konglomerasi BEI, ringkasan grup, & arus broker utama 21 hari" },
 };
 
 function readingBoxHtml(lines) {
@@ -160,10 +160,9 @@ async function boot() {
   } catch (err) {
     $("#view").innerHTML = `<div class="panel"><div class="panel-body">
       <div class="empty">
-        <b>Data belum bisa dibaca.</b><br>
+        <b>Data pasar belum dapat dimuat.</b><br>
         ${esc(err.message)}<br><br>
-        Jalankan <code>python scripts/build_data.py</code> lalu buka lewat server lokal:<br>
-        <code>python -m http.server 8181 --bind 127.0.0.1</code>
+        Silakan muat ulang halaman beberapa saat lagi.
       </div></div></div>`;
     return;
   }
@@ -978,12 +977,12 @@ function viewAsing() {
   ${footerNote()}`;
 }
 
-/* ---------------------------------------------------------------- view: unlocked akumulasi/distribusi & explorer */
+/* ---------------------------------------------------------------- view: akumulasi/distribusi & explorer */
 function viewAkumulasi() {
   const mp = state.marketPulse;
   const fvr = mp?.foreignVsRetail;
   if (!fvr?.accumDist) {
-    return `<div class="panel"><div class="panel-body"><div class="empty">Snapshot <code>data/market_pulse.json</code> belum tersedia. Jalankan <code>python scripts/build_market_pulse.py</code>.</div></div></div>`;
+    return `<div class="panel"><div class="panel-body"><div class="empty">Data arus pasar belum tersedia. Silakan muat ulang beberapa saat lagi.</div></div></div>`;
   }
   const acc = fvr.accumDist;
   const exp = fvr.netExplorer || {};
@@ -1015,8 +1014,8 @@ function viewAkumulasi() {
   return `
   <div class="pro-ctrl-bar">
     <div>
-      <span class="tag tag-acc">UNLOCKED</span>
-      <span class="mut" style="margin-left:8px">Scan penuh pasar · Tick Date: <b>${esc(mp.tickDate || mp.dataAsOf || "—")}</b></span>
+      <span class="tag tag-neutral">SCAN PASAR</span>
+      <span class="mut" style="margin-left:8px">Tanggal Tick: <b>${esc(mp.tickDate || mp.dataAsOf || "—")}</b></span>
     </div>
     <input id="acc-q" type="search" value="${esc(state.accQuery)}" placeholder="Filter kode saham (mis. BBCA, BBRI)…" aria-label="Filter saham pada Akumulasi/Distribusi" style="padding:6px 10px;border-radius:var(--radius-sm);border:1px solid var(--color-border);background:var(--color-card);color:var(--color-foreground);min-width:210px">
   </div>
@@ -1044,7 +1043,7 @@ function viewAkumulasi() {
       <div class="panel-body tight">${renderTickTable(dRows, "Domestik")}</div>
     </div>
   </div>
-  ${acc.domesticSellSource && acc.domesticSellSource !== "tick_lokal_sell" ? `<div class="note" style="margin-top:8px">Sisi <b>Domestik Top Sell</b> diturunkan sebagai pihak lawan neto dari scan penuh <code>tickAsingBuy</code> (akan diperbarui otomatis oleh <code>tickLokalSell</code> pada sync EOD berikutnya).</div>` : ""}
+  ${acc.domesticSellSource && acc.domesticSellSource !== "tick_lokal_sell" ? `<div class="note" style="margin-top:8px">Sisi <b>Domestik Top Sell</b> saat ini diestimasi sebagai pihak lawan neto dari data beli asing.</div>` : ""}
 
   <div class="panel" style="margin-top:14px">
     <div class="panel-head">
@@ -1088,13 +1087,13 @@ function viewAkumulasi() {
   ${footerNote()}`;
 }
 
-/* ---------------------------------------------------------------- view: unlocked konglomerasi & anchor flow */
+/* ---------------------------------------------------------------- view: konglomerasi & anchor flow */
 function viewKonglomerasi() {
   const mp = state.marketPulse;
   const cg = mp?.conglomerates;
   const ow = mp?.ownerProxy;
   if (!cg?.groups) {
-    return `<div class="panel"><div class="panel-body"><div class="empty">Snapshot <code>data/market_pulse.json</code> belum tersedia.</div></div></div>`;
+    return `<div class="panel"><div class="panel-body"><div class="empty">Data konglomerasi belum tersedia. Silakan muat ulang beberapa saat lagi.</div></div></div>`;
   }
   const k = cg.kpis || {};
   return `
@@ -1109,7 +1108,6 @@ function viewKonglomerasi() {
   <div class="panel" style="margin-bottom:14px">
     <div class="panel-head">
       <h2>Daftar Konglomerasi BEI &amp; Insight AI Konglomerasi</h2>
-      <span class="tag tag-acc" style="margin-left:8px">UNLOCKED</span>
       <button type="button" id="btn-ai-cong" class="btn-decision right" style="padding:5px 12px;font-size:12px">Buat Insight AI Konglomerasi</button>
     </div>
     <div class="panel-body">
@@ -1119,12 +1117,12 @@ function viewKonglomerasi() {
         <thead><tr><th class="l">Grup Konglomerasi</th><th class="l">Anggota Utama</th><th>Avg 1D %</th><th>Turnover 1D</th><th>Net Asing 1D</th><th class="l">Stance</th><th class="l">Anchor 21D</th></tr></thead>
         <tbody>${cg.groups.map((g) => `<tr>
           <td class="l"><b>${esc(g.name)}</b><div class="mut" style="font-size:11px">${esc(g.lead)}</div></td>
-          <td class="l">${g.tickers.map((t) => `<a class="tick" style="margin-right:4px" href="decision.html?ticker=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</td>
+          <td class="l" style="white-space:normal;max-width:22ch;line-height:1.45">${g.tickers.map((t) => `<a class="tick" style="margin-right:5px;display:inline-block" href="decision.html?ticker=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</td>
           <td class="${sign(g.avgChangePct)}"><b>${g.avgChangePct != null ? pct(g.avgChangePct) : "—"}</b></td>
           <td>${esc(fmtIDR(g.totalTurnover1d).replace("+", ""))}</td>
           <td class="${sign(g.foreignNet1d)}"><b>${esc(fmtIDR(g.foreignNet1d))}</b></td>
           <td class="l"><span class="tag ${g.stance === "ASING_AKUMULASI" ? "tag-acc" : g.stance === "ASING_DISTRIBUSI" ? "tag-dist" : "tag-neutral"}">${esc(g.stance)}</span></td>
-          <td class="l">${g.leaderCampaign21d ? `<a class="tick" href="decision.html?ticker=${encodeURIComponent(g.leaderCampaign21d.ticker)}">${esc(g.leaderCampaign21d.ticker)} · ${esc(g.leaderCampaign21d.brokerCode)}</a> (${esc(fmtIDR(g.leaderCampaign21d.netValue))})` : '<span class="mut">—</span>'}</td>
+          <td class="l">${g.leaderCampaign21d ? `<a class="tick" href="decision.html?ticker=${encodeURIComponent(g.leaderCampaign21d.ticker)}">${esc(g.leaderCampaign21d.ticker)} · ${esc(g.leaderCampaign21d.brokerCode)}</a><div class="mut" style="font-size:11px">${esc(fmtIDR(g.leaderCampaign21d.netValue))}</div>` : '<span class="mut">—</span>'}</td>
         </tr>`).join("")}</tbody>
       </table></div>
     </div>

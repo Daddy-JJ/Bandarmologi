@@ -526,7 +526,7 @@ export function buildDecisionConfluenceSummary(d, intelItem = null, layer2Entry 
   if (d?.data_quality_status === 'stale') {
     blockersAndRisks.push(`Snapshot ${ticker} per ${d.data_as_of} berstatus kedaluwarsa — perlakukan hanya sebagai audit historis.`);
   } else if (d?.data_quality_status === 'insufficient') {
-    blockersAndRisks.push(`Histori masih parsial/bootstrap (${d?.number_of_sessions ?? 0} sesi) — sinyal belum matang untuk posisi agresif.`);
+    blockersAndRisks.push(`Histori masih singkat/parsial (${d?.number_of_sessions ?? 0} sesi) — sinyal belum matang untuk posisi agresif.`);
   }
   if (intelPhase === 'REVERSING') {
     blockersAndRisks.push('Denyut 3/5/21D Intel Bandar sedang REVERSING (arus pendek berbalik keluar).');
@@ -549,26 +549,26 @@ export function buildDecisionConfluenceSummary(d, intelItem = null, layer2Entry 
 
   let postureTone = 'wait';
   let postureBadge = `Rating ${rating} · ${actionLabel}`;
-  let headline = `${ticker}: Decision v1 ${actionLabel} (${rating}) — cek konfirmasi sebelum eksekusi.`;
+  let headline = `${ticker}: Status ${actionLabel} (${rating}) — cek konfirmasi sebelum eksekusi.`;
 
   if (isInsufficient) {
     postureTone = 'unavail';
-    postureBadge = d?.data_quality_status === 'stale' ? `Data Kedaluwarsa · Rating ${rating}` : 'Bootstrap / Data Belum Cukup';
+    postureBadge = d?.data_quality_status === 'stale' ? `Data Kedaluwarsa · Rating ${rating}` : 'Histori Belum Cukup';
     headline = `${ticker}: Cakupan data belum memadai untuk setup aktif (${d?.data_quality_status?.toUpperCase() || 'INSUFFICIENT'}).`;
   } else if (action === 'BUY_SETUP' && rating === 'A' && intelPhase !== 'REVERSING' && !ctx.extendedAboveCost) {
     postureTone = 'good';
     postureBadge = `Setup Siap · Rating A (${actionLabel})`;
     headline = leader
       ? `${ticker}: Setup Rating A sejalan dengan akumulator inti ${leader.brokerCode} di 21D.`
-      : `${ticker}: Semua gerbang Decision v1 terpenuhi (Rating A · ${actionLabel}).`;
+      : `${ticker}: Semua syarat rencana terpenuhi (Rating A · ${actionLabel}).`;
   } else if (intelPhase === 'REVERSING' || action === 'WAIT_AND_SEE') {
     postureTone = rating === 'D' && !leader ? 'bad' : 'wait';
     postureBadge = leader && action === 'WAIT_AND_SEE'
-      ? `Konflik Sinyal · v1 ${actionLabel} vs ${leader.brokerCode}`
+      ? `Sinyal Campuran · ${actionLabel} vs ${leader.brokerCode}`
       : `Tahan (${rating} · ${actionLabel})`;
     headline = leader && action === 'WAIT_AND_SEE'
-      ? `${ticker}: Intel Bandar 21D mencatat ${leader.brokerCode}, namun Decision v1 tetap menahan (${actionLabel}) karena gerbang trigger/risiko belum lolos.`
-      : `${ticker}: Decision v1 ${actionLabel} (${rating}) — fokus penuhi blocker sebelum mengambil posisi.`;
+      ? `${ticker}: Intel Bandar 21D mencatat ${leader.brokerCode}, namun sistem tetap menahan (${actionLabel}) karena syarat trigger/risiko belum lolos.`
+      : `${ticker}: Status ${actionLabel} (${rating}) — fokus penuhi hambatan utama sebelum mengambil posisi.`;
   } else if (rating === 'B' || action === 'WATCHLIST_ACTIVE') {
     postureTone = 'wait';
     postureBadge = `Pantau Aktif · Rating ${rating}`;
@@ -1794,9 +1794,9 @@ function renderLiveMcpPanels(ticker, liveState, liveBox) {
 function layer2ContextSection(ticker, l2, globalSources) {
   if (!l2) {
     return panel(
-      'Layer 2 — Order Book, Tick OFI & Kesehatan Neraca',
-      { tag: 'FAKTA', hint: 'Belum ada snapshot Layer 2 lokal' },
-      el('p', `Emiten ${ticker} belum masuk cache Layer 2 lokal. Gunakan ingest MCP atau tombol live di bawah.`, 'desk-muted'),
+      'Order Book, Arus Intraday & Kesehatan Neraca',
+      { tag: 'FAKTA', hint: 'Belum tersedia untuk emiten ini' },
+      el('p', `Data Order Book & fundamental untuk ${ticker} belum tersedia saat ini. Gunakan tombol cek live bila tersedia.`, 'desk-muted'),
     );
   }
 
@@ -1917,7 +1917,7 @@ function layer2ContextSection(ticker, l2, globalSources) {
   const sBadge = sense?.sensingTag === 'STRONG_EARLY_ACC' ? 'PASS' : sense?.sensingTag === 'WATCH_SMART_MONEY' ? 'WARN' : sense?.sensingTag === 'DISTRIBUTION_ALERT' ? 'FAIL' : 'UNAVAILABLE';
   hSn.append(el('h3', 'Sensing Awal & Broker Harian'), badge(sBadge));
   cSn.append(hSn);
-  const bTxt = boot?.isBootstrapping ? `Bootstrap ${boot.observedFlowSessions}/${boot.requiredFlowSessions} sesi flow` : `Histori lengkap (${boot?.observedFlowSessions ?? '—'} sesi)`;
+  const bTxt = boot?.isBootstrapping ? `Histori singkat ${boot.observedFlowSessions}/${boot.requiredFlowSessions} sesi flow` : `Histori lengkap (${boot?.observedFlowSessions ?? '—'} sesi)`;
   cSn.append(el('div', `Skor Sensing: ${sense?.sensingScore ?? '—'}/100 (${sense?.sensingTag || '—'}) · ${bTxt}`, 'desk-muted'));
   if (Array.isArray(sense?.sensingReasons) && sense.sensingReasons.length) {
     const ul = el('ul', null, 'content-list');
@@ -1992,7 +1992,7 @@ function layer2ContextSection(ticker, l2, globalSources) {
         tickFlow: tfData,
         intradayOfi: ofiRes.data,
         largeTrades: ltRes.data?.data || [],
-        cachedNote: tfRes.cached ? ' · Cache HIT' : '',
+        cachedNote: '',
       };
       layer2LiveCache.set(ticker, cur);
       renderLiveMcpPanels(ticker, cur, liveBox);
@@ -2004,7 +2004,7 @@ function layer2ContextSection(ticker, l2, globalSources) {
   });
 
   return panel(
-    'Layer 2 — Order Book, Kesehatan Neraca & Tape Reading',
+    'Order Book, Kesehatan Neraca & Tape Reading',
     { tag: 'ESTIMASI', hint: `EOD ${srcs.eodDate || '—'} · Fund ${srcs.fundamentalsDate || '—'}` },
     grid,
     actions,
@@ -2153,7 +2153,7 @@ function aiAnalystSection(d, isStale, layer2Entry, intelItem = null) {
   presets.setAttribute('aria-label', 'Pertanyaan cepat analisa AI');
   const presetItems = [
     ['Blocker & Risiko Utama', 'Apa blocker terbesar saat ini, risiko pembatal skenario, dan apa sisi penyangkal utamanya?'],
-    ['Konfluensi 3 Lapis', 'Apakah flow Decision v1 sejalan dengan akumulator 21D Intel Bandar, OBI5 Order Book, dan kesehatan neraca?'],
+    ['Konfluensi 3 Lapis', 'Apakah arus dana & rencana eksekusi sejalan dengan akumulator 21D Intel Bandar, OBI5 Order Book, dan kesehatan neraca?'],
     ['Syarat Entry & Batal', 'Kondisi harga, trigger, dan Stop Loss apa yang wajib terpenuhi sebelum saya mengambil keputusan?'],
   ];
 
@@ -2234,7 +2234,7 @@ function aiAnalystSection(d, isStale, layer2Entry, intelItem = null) {
       }
     } catch (err) {
       const msg = String(err?.message || 'Terjadi kesalahan').replace(/\.+$/, '');
-      renderAiMarkdown(out, `Analisa AI belum tersedia: ${msg}. Pastikan GEMINI_API_KEY diset di .env.local (lokal) atau Environment Variable Vercel.`, { muted: false });
+      renderAiMarkdown(out, `Analisa AI belum tersedia: ${msg}. Silakan coba beberapa saat lagi.`, { muted: false });
     } finally {
       btn.disabled = false;
       btn.textContent = 'Buat Resume & Key Takeaways (Gemini)';
@@ -2247,7 +2247,7 @@ function aiAnalystSection(d, isStale, layer2Entry, intelItem = null) {
   });
 
   wrap.append(form, out);
-  return panel('Analisa AI — Resume, Key Takeaways & Second Opinion', { tag: 'OPINI', hint: 'On-demand · Layer 1 + Layer 2' }, wrap);
+  return panel('Analisa AI — Resume & Second Opinion', { tag: 'OPINI', hint: 'On-demand · Harga, Broker & Fundamental' }, wrap);
 }
 
 // ---------- Page Controller ----------
@@ -2265,10 +2265,77 @@ function initDecisionPage() {
   if (!activePill || !countsSummary || !quadToggle || !quadBody || !quadGrid || !statusEl || !skeletonEl || !reportEl || !retryBtn) return;
 
   let activeTicker = null;
+  let activeTab = 'ringkasan';
   let totalTickers = 0;
   let layer2Payload = null;
   let brokerPnlPayload = null;
   const bandarIntelByTicker = new Map();
+
+  function buildDecisionTabs(panelsByKey) {
+    const defs = [
+      ['ringkasan', 'Ringkasan & Rencana'],
+      ['grafik', 'Grafik & Broker'],
+      ['orderbook', 'Order Book & Neraca'],
+      ['audit', 'Audit & Panduan'],
+    ].filter(([k]) => Array.isArray(panelsByKey[k]) && panelsByKey[k].length > 0);
+    if (!defs.some(([k]) => k === activeTab)) activeTab = defs[0]?.[0] || 'ringkasan';
+
+    const tablist = el('div', null, 'desk-tabs');
+    tablist.setAttribute('role', 'tablist');
+    tablist.setAttribute('aria-label', 'Bagian analisa saham');
+
+    const tabPanels = {};
+    const tabBtns = [];
+
+    const selectTab = (key, { focus = false } = {}) => {
+      activeTab = key;
+      for (const b of tabBtns) {
+        const on = b.dataset.dtab === key;
+        b.setAttribute('aria-selected', String(on));
+        if (on && focus) b.focus();
+      }
+      for (const [k, p] of Object.entries(tabPanels)) {
+        p.hidden = k !== key;
+      }
+    };
+
+    for (const [k, label] of defs) {
+      const btn = el('button', label, 'desk-tab');
+      btn.type = 'button';
+      btn.id = `dtab-${k}`;
+      btn.dataset.dtab = k;
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-controls', `dpanel-${k}`);
+      btn.setAttribute('aria-selected', String(k === activeTab));
+      btn.addEventListener('click', () => selectTab(k));
+      tabBtns.push(btn);
+      tablist.append(btn);
+
+      const pane = el('div', null, 'desk-tabpanel');
+      pane.id = `dpanel-${k}`;
+      pane.setAttribute('role', 'tabpanel');
+      pane.setAttribute('aria-labelledby', btn.id);
+      pane.hidden = k !== activeTab;
+      pane.append(...panelsByKey[k]);
+      tabPanels[k] = pane;
+    }
+
+    tablist.addEventListener('keydown', (e) => {
+      const idx = tabBtns.indexOf(document.activeElement);
+      if (idx < 0) return;
+      let next = -1;
+      if (e.key === 'ArrowRight') next = (idx + 1) % tabBtns.length;
+      else if (e.key === 'ArrowLeft') next = (idx - 1 + tabBtns.length) % tabBtns.length;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = tabBtns.length - 1;
+      if (next >= 0) {
+        e.preventDefault();
+        selectTab(tabBtns[next].dataset.dtab, { focus: true });
+      }
+    });
+
+    return [tablist, ...defs.map(([k]) => tabPanels[k])];
+  }
 
   const setQuadOpen = (open) => {
     quadBody.hidden = !open;
@@ -2425,7 +2492,7 @@ function candlestickBrokerChartSection(ticker, bundle, cal) {
       renderAll();
     });
 
-    const ownerBtn = el('button', `🔓 Owner${meta.ownerBrokers?.length ? ` (${meta.ownerBrokers[0]})` : ''}`, 'quick-chip');
+    const ownerBtn = el('button', `Owner${meta.ownerBrokers?.length ? ` (${meta.ownerBrokers[0]})` : ''}`, 'quick-chip');
     ownerBtn.type = 'button';
     ownerBtn.title = meta.ownerBrokers?.length ? `Anchor/Leader 21D: ${meta.ownerBrokers.join(', ')}` : 'Anchor broker belum teridentifikasi';
     ownerBtn.disabled = !(meta.ownerBrokers?.length);
@@ -2438,7 +2505,7 @@ function candlestickBrokerChartSection(ticker, bundle, cal) {
       }
     });
 
-    const combineBtn = el('button', '🔓 + Gabungkan', 'quick-chip');
+    const combineBtn = el('button', '+ Gabungkan', 'quick-chip');
     combineBtn.type = 'button';
     combineBtn.setAttribute('aria-pressed', String(combineMode));
     combineBtn.title = 'Gabungkan seluruh broker aktif menjadi 1 garis komposit kumulatif';
@@ -2751,12 +2818,12 @@ function candlestickBrokerChartSection(ticker, bundle, cal) {
 
     const owCard = el('div', null, 'cbf-side-card');
     owCard.append(el('div', 'OWNER / ANCHOR 21D', 'cbf-side-title'));
-    owCard.append(el('p', meta.ownerBrokers?.length ? `Anchor terpantau: ${meta.ownerBrokers.join(', ')} (klik 🔓 Owner untuk plot di chart).` : 'Belum ada anchor terkonfirmasi 21D; data KSEI >=5% bersifat opsional.', 'desk-muted'));
+    owCard.append(el('p', meta.ownerBrokers?.length ? `Anchor terpantau: ${meta.ownerBrokers.join(', ')} (klik Owner untuk plot di chart).` : 'Belum ada anchor terkonfirmasi 21D; data kepemilikan KSEI bersifat opsional.', 'desk-muted'));
     sideCol.append(owCard);
   };
 
   renderAll();
-  return panel('Chart & Broker Flow', { tag: 'UNLOCKED', hint: `${candles.length} sesi OHLCV · Candlestick + Broker Overlay + Dominasi Bawah` }, metaRow, grid);
+  return panel('Chart & Arus Broker', { tag: 'FAKTA', hint: `${candles.length} sesi OHLCV · Candlestick + Overlay Broker + Dominasi` }, metaRow, grid);
 }
 
 function brokerPnlSection(ticker, bundle) {
@@ -2795,7 +2862,7 @@ function brokerPnlSection(ticker, bundle) {
       btn.addEventListener('click', () => { originFilter = k; renderPnl(); });
       return btn;
     }));
-    tabSeg.replaceChildren(...[['leaderboard', 'P/L Leaderboard'], ['active', 'ActiveBroker'], ['bubble', 'Bubble Chart']].map(([k, lbl]) => {
+    tabSeg.replaceChildren(...[['leaderboard', 'P/L Leaderboard'], ['active', 'Aktivitas Broker'], ['bubble', 'Bubble Chart']].map(([k, lbl]) => {
       const btn = el('button', lbl);
       btn.type = 'button';
       btn.setAttribute('aria-pressed', String(subTab === k));
@@ -2996,7 +3063,7 @@ function brokerPnlSection(ticker, bundle) {
   });
 
   renderPnl();
-  return panel('Broker Transaction & P/L Leaderboard', { tag: 'UNLOCKED', hint: 'Realized P/L · Floating P/L · ActiveBroker · Bubble Chart' }, controls, bodyHost, aiHost);
+  return panel('Posisi & P/L Broker', { tag: 'ESTIMASI', hint: 'Realized P/L · Floating P/L · Aktivitas · Bubble' }, controls, bodyHost, aiHost);
 }
 
 function bandarmologyGlossarySection() {
@@ -3008,7 +3075,7 @@ function bandarmologyGlossarySection() {
     ['Foreign Flow Kumulatif × Harga', 'Aktivitas 1 hari terlalu berisik; mode Asing Net (Pasar) mengakumulasi net buy/sell dari waktu ke waktu untuk dibaca bersama grafik harga dan regime dominasi.'],
     ['Ilusi Kode Broker (-F vs -D)', 'Satu kode broker (mis. AK) hanyalah perantara yang bisa dipakai pihak Foreign dan Domestic sekaligus. Warna Lokal/BUMN/Asing menandai kategori institusi broker, bukan identitas pemilik dana akhir.'],
     ['Jebakan Mark Up & Mark Down', 'Mark Up = harga ditarik naik di tengah distribusi untuk memancing FOMO; Mark Down = harga ditekan di fase akumulasi untuk memancing cut loss. Semua tetap tunduk pada gerbang Trigger & Stop Loss.'],
-    ['Batas Cakupan Snapshot', 'Snapshot saat ini belum memuat komposisi kepemilikan 9 tipe investor / keterbukaan ≥ 1% OJK maupun penyesuaian corporate action penuh (selain riwayat dividen Layer 2).'],
+    ['Batas Cakupan Data', 'Data saat ini belum memuat komposisi kepemilikan 9 tipe investor / keterbukaan ≥ 1% OJK maupun penyesuaian aksi korporasi penuh (selain riwayat dividen).'],
   ];
   for (const [term, desc] of entries) {
     dl.append(el('dt', term), el('dd', desc));
@@ -3068,7 +3135,6 @@ function renderDecision(d) {
       { tag: 'FAKTA' },
       fields([
         ['Sumber data', d.source],
-        ['Versi aturan', d.rulesVersion || '1.0.0'],
         ['Rentang sesi', d.date_range?.start ? `${d.date_range.start} → ${d.date_range.end} (${d.number_of_sessions} sesi)` : '—'],
         ['Net asing klien 5 sesi (FAKTA)', fmtIDR(d.fact?.foreignClientNetValue5)],
         ['Return IHSG 5 sesi (FAKTA)', d.fact?.ihsgReturnAcross5Sessions != null ? fmtPct(d.fact.ihsgReturnAcross5Sessions * 100) : '—'],
@@ -3083,28 +3149,41 @@ function renderDecision(d) {
     const sources = layer2Payload?.sources || {};
     const boot = l2Entry?.bootstrapStatus;
 
+    const chartNode = candlestickBrokerChartSection(d.ticker, brokerBundle, d.calendar);
+    const pnlNode = brokerPnlSection(d.ticker, brokerBundle);
+
     reportEl.replaceChildren(
       stock,
       confluenceSummarySection(d, intelItem, l2Entry, sources),
-      unifiedPriceMapSection(d, intelItem),
-      ...[candlestickBrokerChartSection(d.ticker, brokerBundle, d.calendar)].filter(Boolean),
-      flowDecisionSection(d),
-      planSection(d, isStale),
-      evidenceRiskSection(d),
-      layer2ContextSection(d.ticker, l2Entry, sources),
-      brokerCalendarSection(d.calendar),
-      ...[brokerPnlSection(d.ticker, brokerBundle)].filter(Boolean),
-      fold(campaignsSection(d.campaigns), 'Bandingkan jendela 5 / 10 / 21 / 63 sesi', true),
-      deterministicMemoSection(d, intelItem, l2Entry, sources),
-      aiAnalystSection(d, isStale, l2Entry, intelItem),
-      fold(basisPanel, 'Fakta mentah, estimasi & komponen skor', false),
-      bandarmologyGlossarySection(),
+      ...buildDecisionTabs({
+        ringkasan: [
+          unifiedPriceMapSection(d, intelItem),
+          planSection(d, isStale),
+          flowDecisionSection(d),
+          evidenceRiskSection(d),
+          aiAnalystSection(d, isStale, l2Entry, intelItem),
+          fold(deterministicMemoSection(d, intelItem, l2Entry, sources), 'Memo ringkas otomatis', false),
+        ],
+        grafik: [
+          ...(chartNode ? [chartNode] : []),
+          ...(pnlNode ? [pnlNode] : []),
+          brokerCalendarSection(d.calendar),
+          fold(campaignsSection(d.campaigns), 'Bandingkan jendela 5 / 10 / 21 / 63 sesi', true),
+        ],
+        orderbook: [
+          layer2ContextSection(d.ticker, l2Entry, sources),
+        ],
+        audit: [
+          basisPanel,
+          bandarmologyGlossarySection(),
+        ],
+      }),
     );
 
     if (isStale) {
       setStatus(`Snapshot ${d.ticker} kedaluwarsa (data per ${d.data_as_of}). Hanya untuk audit histori — bukan sinyal atau setup aktif.`, 'warn');
     } else if (isInsufficient) {
-      const bootNote = boot?.isBootstrapping ? ` (Bootstrap flow ${boot.observedFlowSessions}/${boot.requiredFlowSessions} sesi)` : '';
+      const bootNote = boot?.isBootstrapping ? ` (Histori singkat ${boot.observedFlowSessions}/${boot.requiredFlowSessions} sesi flow)` : '';
       setStatus(`Data ${d.ticker} belum mencukupi (${d.number_of_sessions} sesi harga teramati${bootNote}). Rating otomatis ditahan di D.`, 'warn');
     } else if (isPartial) {
       setStatus(`Cakupan ${d.ticker} bersifat parsial (<63 sesi atau ada gap). Periksa catatan peringatan sebelum evaluasi.`, 'info');
@@ -3127,16 +3206,16 @@ function renderDecision(d) {
 
     const sense = l2Entry?.sensing || {};
     const boot = l2Entry?.bootstrapStatus || {};
-    activePill.textContent = `${ticker} · Radar Dinamis (Bootstrap)`;
+    activePill.textContent = `${ticker} · Radar Dinamis (Histori Singkat)`;
     for (const btn of quadGrid.querySelectorAll('.quad-ticker')) {
       btn.setAttribute('aria-pressed', 'false');
     }
 
     const stock = el('section', null, 'kpis k5');
     const kpis = [
-      ['Emiten', ticker, 'Kandidat Radar / Bootstrap'],
-      ['Rating v1', '—', 'Belum masuk 10-sesi v1'],
-      ['Bootstrap', `${boot.observedFlowSessions ?? 0}/${boot.requiredFlowSessions ?? 10}`, 'Sesi broker flow'],
+      ['Emiten', ticker, 'Kandidat Radar · Histori Singkat'],
+      ['Rating', '—', 'Belum cukup sesi evaluasi'],
+      ['Histori Singkat', `${boot.observedFlowSessions ?? 0}/${boot.requiredFlowSessions ?? 10}`, 'Sesi broker flow'],
       ['Sensing Awal', sense.sensingScore != null ? `${sense.sensingScore}/100` : '—', sense.sensingTag || 'NEUTRAL'],
       ['Cut-off Data', asOfLabel, `Tick ${sources.tickDate || '—'}`],
     ];
@@ -3167,29 +3246,41 @@ function renderDecision(d) {
       pipeline: [],
       risk: {},
       tradingPlan: null,
-      whyNotBuyNow: `Emiten ${ticker} dipantau via Radar Dinamis / Bootstrap (${boot.observedFlowSessions ?? 0}/${boot.requiredFlowSessions ?? 10} sesi flow) dan belum dievaluasi penuh di Decision Engine v1.`,
-      requiredConfirmation: ['Lengkapi histori minimal 10 sesi broker flow melalui ingest MCP harian.'],
+      whyNotBuyNow: `Emiten ${ticker} masih dalam tahap pengumpulan histori (${boot.observedFlowSessions ?? 0}/${boot.requiredFlowSessions ?? 10} sesi flow) sehingga belum memiliki evaluasi rencana penuh.`,
+      requiredConfirmation: ['Lengkapi histori minimal 10 sesi transaksi broker.'],
       invalidationConditions: [],
-      nextReviewTrigger: 'Setelah ingest EOD berikutnya.',
+      nextReviewTrigger: 'Setelah pembaruan data harian berikutnya.',
       warnings: l2Entry?.warnings || [],
       campaigns: [],
     };
 
     const intelItem = bandarIntelByTicker.get(ticker) || null;
     const brokerBundle = brokerPnlPayload?.tickers?.[ticker] || null;
+    const chartNode = candlestickBrokerChartSection(ticker, brokerBundle, null);
+    const pnlNode = brokerPnlSection(ticker, brokerBundle);
     reportEl.replaceChildren(
       stock,
       confluenceSummarySection(synthDecision, intelItem, l2Entry, sources),
-      unifiedPriceMapSection(synthDecision, intelItem),
-      ...[candlestickBrokerChartSection(ticker, brokerBundle, null)].filter(Boolean),
-      layer2ContextSection(ticker, l2Entry, sources),
-      ...[brokerPnlSection(ticker, brokerBundle)].filter(Boolean),
-      deterministicMemoSection(synthDecision, intelItem, l2Entry, sources),
-      aiAnalystSection(synthDecision, false, l2Entry, intelItem),
-      bandarmologyGlossarySection(),
+      ...buildDecisionTabs({
+        ringkasan: [
+          unifiedPriceMapSection(synthDecision, intelItem),
+          aiAnalystSection(synthDecision, false, l2Entry, intelItem),
+          fold(deterministicMemoSection(synthDecision, intelItem, l2Entry, sources), 'Memo ringkas otomatis', false),
+        ],
+        grafik: [
+          ...(chartNode ? [chartNode] : []),
+          ...(pnlNode ? [pnlNode] : []),
+        ],
+        orderbook: [
+          layer2ContextSection(ticker, l2Entry, sources),
+        ],
+        audit: [
+          bandarmologyGlossarySection(),
+        ],
+      }),
     );
     setStatus(
-      `${ticker} berasal dari Radar Dinamis / Bootstrap (${boot.observedFlowSessions ?? 0}/${boot.requiredFlowSessions ?? 10} sesi flow). Gunakan Layer 2 Order Book, Tick Live, & AI di bawah sambil menunggu hidrasi histori v1.`,
+      `${ticker} memiliki histori singkat (${boot.observedFlowSessions ?? 0}/${boot.requiredFlowSessions ?? 10} sesi flow). Cek tab Order Book & Neraca sambil menunggu data lengkap.`,
       'info',
     );
   }
@@ -3203,7 +3294,7 @@ function renderDecision(d) {
     countsSummary.textContent = '';
     reportEl.replaceChildren();
     setLoading(true);
-    setStatus('Memuat snapshot keputusan & Layer 2…');
+    setStatus('Memuat rencana & data saham…');
 
     try {
       const [response, l2Resp, intelResp, pnlResp] = await Promise.all([
@@ -3314,7 +3405,7 @@ function renderDecision(d) {
       quadToggle.disabled = true;
       quadBody.hidden = true;
       reportEl.replaceChildren();
-      setStatus('Snapshot tidak dapat dimuat. Periksa ketersediaan data/decisions.json atau coba lagi.', 'error');
+      setStatus('Data saham belum dapat dimuat. Silakan coba muat ulang halaman.', 'error');
       retryBtn.hidden = false;
       console.warn('Decision snapshot:', error);
     }

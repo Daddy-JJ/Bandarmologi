@@ -104,7 +104,7 @@ test('buildWhyWatchReason and getScreenerLensBuckets surface definitions, top pi
 
   const smWhy = buildWhyWatchReason(FIXTURES[2], radarMap.get('AADI'), 'smart_money');
   assert.match(smWhy.summary, /Tick asing/i);
-  assert.match(smWhy.caveat, /Bootstrap 2\/10 sesi/);
+  assert.match(smWhy.caveat, /Histori singkat 2\/10 sesi/);
 
   const ibWhy = buildWhyWatchReason(FIXTURES[1], null, 'intel_bandar');
   assert.match(ibWhy.summary, /YU akumulasi 21D/);
@@ -180,7 +180,7 @@ test('buildTraderTakeaway synthesizes grounded cross-layer decision, risks, and 
 
   const aadiTakeaway = buildTraderTakeaway(FIXTURES[2], null, null, null);
   assert.equal(aadiTakeaway.postureTone, 'unavail');
-  assert.ok(aadiTakeaway.blockersAndRisks.some((x) => /bootstrap|belum cukup|parsial/i.test(x)));
+  assert.ok(aadiTakeaway.blockersAndRisks.some((x) => /histori singkat|belum cukup|parsial/i.test(x)));
 
   const bearObTakeaway = buildTraderTakeaway(
     FIXTURES[0],
