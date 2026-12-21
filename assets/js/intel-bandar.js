@@ -1481,6 +1481,7 @@ export function initIntelBandarPage() {
     }
     renderPresetSidebar();
     renderTable();
+    document.getElementById('screener-workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   presetClearBtn?.addEventListener('click', () => {

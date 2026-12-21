@@ -58,6 +58,13 @@
         Screener Terpadu
         <span class="nav-count" id="count-intel">—</span>
       </a>
+      <div class="preset-sidebar nav-preset-panel" id="preset-sidebar" role="region" aria-label="Kategori Preset Screener 4 Grup">
+        <div class="preset-sidebar-head">
+          <span>Preset Screener</span>
+          <button type="button" class="radar-inline-btn" id="preset-clear-btn">Semua</button>
+        </div>
+        <div id="preset-groups-host" class="preset-groups-host"></div>
+      </div>
       <div class="nav-label">Stock Cockpit</div>
       <a class="nav-item" href="decision.html">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>
@@ -192,15 +199,6 @@
           </div>
         </div>
         <div class="panel-body">
-          <div class="screener-shell">
-            <aside class="preset-sidebar" id="preset-sidebar" aria-label="Kategori Preset Screener 4 Grup">
-              <div class="preset-sidebar-head">
-                <strong>Preset Screener</strong>
-                <button type="button" class="radar-inline-btn" id="preset-clear-btn">Semua</button>
-              </div>
-              <div id="preset-groups-host" class="preset-groups-host"></div>
-            </aside>
-            <div class="screener-main">
           <div class="active-lens-explain" id="active-lens-explain">
             Menampilkan emiten yang lolos <b>Konfluensi 2x</b> (Smart Money + Intel Bandar 21D). Klik baris saham untuk membuka laporan alasan &amp; skenario lengkap di bawah.
           </div>
@@ -277,8 +275,6 @@
               </thead>
               <tbody id="intel-tbody"></tbody>
             </table>
-          </div>
-            </div>
           </div>
         </div>
       </section>

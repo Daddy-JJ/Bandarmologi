@@ -212,6 +212,8 @@ test('unified Screener Terpadu page provides 3 pillars, why-watch reasoning, wat
   assert.match(js, /preset-groups-host/);
   assert.match(js, /watchlist-cards-grid/);
   assert.match(html, /id="preset-sidebar"/);
+  assert.doesNotMatch(html, /class="screener-shell"/, 'preset sidebar must live inside main nav, not nested inside screener workspace');
+  assert.ok(html.indexOf('id="preset-sidebar"') < html.indexOf('id="screener-workspace"'), 'preset sidebar must sit in main left nav before workspace');
   assert.match(html, /id="watchlist-cards-sec"/);
 
   const presetItems = [

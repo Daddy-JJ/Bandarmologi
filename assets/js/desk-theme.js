@@ -26,7 +26,7 @@
     menu.setAttribute('aria-expanded', String(open));
     if (focus && (open || mq.matches)) (open ? sidebar.querySelector('.nav-item, a') : menu)?.focus();
   }
-  sidebar.addEventListener('click', e => { if (e.target.closest('button.nav-item') && sidebar.dataset.open === 'true') show(false); });
+  sidebar.addEventListener('click', e => { if (e.target.closest('button.nav-item, .preset-btn') && sidebar.dataset.open === 'true') show(false); });
   menu.onclick = () => show(sidebar.dataset.open !== 'true', true);
   scrim.onclick = () => show(false, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && sidebar.dataset.open === 'true') show(false, true); });

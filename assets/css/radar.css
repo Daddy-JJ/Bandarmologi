@@ -262,9 +262,10 @@
 }
 
 .why-watch-cell {
-  min-width: 220px;
-  max-width: 34ch;
+  min-width: 190px;
+  max-width: 30ch;
   white-space: normal;
+  overflow-wrap: break-word;
   font-size: 12px;
   line-height: 1.45;
   color: var(--color-foreground);
@@ -738,7 +739,6 @@
 
 .intel-table td:nth-child(2),
 .intel-table td:nth-child(4) > div:first-child,
-.intel-table td:nth-child(7) > div:first-child,
 .intel-row-actions {
   white-space: nowrap;
 }
@@ -963,42 +963,42 @@
   color: var(--color-foreground);
 }
 
-.screener-shell {
-  display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
-}
-.screener-main { min-width: 0; }
 .preset-sidebar {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-background);
-  padding: 10px;
+  border: 0;
+  border-left: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
+  background: transparent;
+  margin: 4px 2px 6px 12px;
+  padding: 4px 0 6px 8px;
 }
 .preset-sidebar-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
-  font-family: var(--font-heading);
-  font-size: 12px;
+  margin-bottom: 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-muted-foreground);
 }
 .preset-groups-host {
   display: grid;
-  gap: 8px;
+  gap: 6px;
 }
 .preset-cat-title {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--color-muted-foreground);
-  margin: 4px 0;
+  padding: 0 4px;
+  margin: 4px 0 2px;
+  opacity: 0.85;
 }
 .preset-list {
   display: grid;
-  gap: 3px;
+  gap: 2px;
 }
 .preset-btn {
   display: flex;
@@ -1007,10 +1007,11 @@
   gap: 6px;
   width: 100%;
   text-align: left;
-  padding: 5px 8px;
+  padding: 5px 6px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   font-size: 11.5px;
+  line-height: 1.25;
   color: var(--color-muted-foreground);
 }
 .preset-btn:hover {
@@ -1024,17 +1025,10 @@
   font-weight: 600;
 }
 .preset-btn .cnt {
+  flex: none;
   font-family: var(--font-heading);
-  font-size: 10.5px;
+  font-size: 11px;
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--color-muted);
-}
-
-@media (max-width: 980px) {
-  .screener-shell { grid-template-columns: 1fr; }
-  .preset-groups-host { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 600px) {
-  .preset-groups-host { grid-template-columns: 1fr; }
 }

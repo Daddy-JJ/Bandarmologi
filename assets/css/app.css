@@ -82,7 +82,7 @@ a { color: inherit; text-decoration: none; }
 }
 .nav-item svg { width: 15px; height: 15px; flex: none; opacity: 0.85; }
 .nav-count {
-  margin-left: auto; font-family: var(--font-heading); font-size: 11px;
+  margin-left: auto; flex: none; white-space: nowrap; font-family: var(--font-heading); font-size: 11px;
   color: var(--color-muted-foreground); background: var(--color-muted);
   padding: 1px 6px; border-radius: 999px;
 }
