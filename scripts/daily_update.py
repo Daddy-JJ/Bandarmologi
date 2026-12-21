@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -211,38 +212,71 @@ def main(argv: Sequence[str] | None = None) -> int:
     universe = _read_json(UNIVERSE_PATH, {'holidays': []})
     holidays = universe.get('holidays') or []
     slot_label = _resolve_slot_label(now_wib, args.slot)
+    has_eodmax = bool(os.environ.get('EODMAX_API_KEY'))
+    has_mcp = bool(os.environ.get('MCP_API_KEY'))
+    ran_eodmax = False
+    should_rebuild = False
 
     if args.skip_ingest:
         decision = UpdateDecision(
             status='rebuild_only',
             should_ingest=True,
-            reason='Rebuild engine tanpa ingest MCP (--skip-ingest).',
+            reason='Rebuild engine tanpa ingest MCP/EODMAX (--skip-ingest).',
             local_eod=(_read_json(STORE_PATH, {}).get('sources') or {}).get('eodDate'),
             remote_eod=None,
             remote_bt=None,
             remote_tick=None,
         )
+        should_rebuild = True
+        print(f'[daily-update] slot={slot_label} status={decision.status} | {decision.reason}')
     else:
-        decision = decide_update_action(
-            now_wib=now_wib,
-            holidays=holidays,
-            store_path=STORE_PATH,
-            allow_catchup=args.allow_catchup,
-            force=args.force,
-        )
+        if has_eodmax:
+            prev_eod = (_read_json(STORE_PATH, {}).get('sources') or {}).get('eodDate')
+            prev_bt = (_read_json(STORE_PATH, {}).get('sources') or {}).get('brokerTradesDate')
+            try:
+                _run_cmd([sys.executable, 'scripts/ingest_eodmax.py'])
+                ran_eodmax = True
+                after_src = (_read_json(STORE_PATH, {}).get('sources') or {})
+                if after_src.get('eodDate') != prev_eod or after_src.get('brokerTradesDate') != prev_bt or args.force:
+                    should_rebuild = True
+            except Exception as exc:  # noqa: BLE001 - allow MCP fallback/rebuild
+                print(f'[daily-update] EODMAX gagal ({exc}); lanjut ke Mesinsaham MCP bila tersedia.')
 
-    print(f'[daily-update] slot={slot_label} status={decision.status} | {decision.reason}')
-    if not decision.should_ingest:
+        if has_mcp:
+            try:
+                cur_src = (_read_json(STORE_PATH, {}).get('sources') or {})
+                layer2_behind = bool(
+                    cur_src.get('eodDate')
+                    and ((cur_src.get('orderbookDate') or '') < cur_src['eodDate'] or (cur_src.get('tickDate') or '') < cur_src['eodDate'])
+                )
+                decision = decide_update_action(
+                    now_wib=now_wib,
+                    holidays=holidays,
+                    store_path=STORE_PATH,
+                    allow_catchup=args.allow_catchup,
+                    force=args.force or layer2_behind,
+                )
+                print(f'[daily-update] slot={slot_label} status={decision.status} | {decision.reason}')
+                if decision.should_ingest:
+                    _run_cmd([
+                        sys.executable,
+                        'scripts/ingest_mcp.py',
+                        '--max-calls', str(args.max_calls),
+                        '--reserve-calls', str(args.reserve_calls),
+                        '--pace', str(args.pace),
+                    ])
+                    should_rebuild = True
+            except RuntimeError as exc:
+                print(f'[daily-update] Mesinsaham MCP dilewati ({exc}).')
+                if not ran_eodmax:
+                    raise
+        elif not ran_eodmax:
+            print('[daily-update] Tidak ada EODMAX_API_KEY maupun MCP_API_KEY yang aktif.')
+            return 1
+
+    if not should_rebuild:
+        print(f'[daily-update] slot={slot_label} status=up_to_date | Tidak ada data baru yang perlu dibangun ulang.')
         return 0
-
-    if not args.skip_ingest:
-        _run_cmd([
-            sys.executable,
-            'scripts/ingest_mcp.py',
-            '--max-calls', str(args.max_calls),
-            '--reserve-calls', str(args.reserve_calls),
-            '--pace', str(args.pace),
-        ])
 
     for script in (
         'scripts/build_data.py',
@@ -256,7 +290,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     updated_sources = (_read_json(STORE_PATH, {}).get('sources') or {})
     print(
-        f'[daily-update] selesai: eodDate={updated_sources.get("eodDate")}, '
+        f'[daily-update] selesai: provider={updated_sources.get("provider")}, '
+        f'eodDate={updated_sources.get("eodDate")}, '
         f'brokerTradesDate={updated_sources.get("brokerTradesDate")}, '
         f'tickDate={updated_sources.get("tickDate")}'
     )

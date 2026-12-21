@@ -117,11 +117,11 @@ def compute_window_broker_pnl(
 def _summarize_pnl_window(rows: list[dict[str, Any]], dates: Sequence[str]) -> dict[str, Any]:
     with_pnl = [r for r in rows if r['totalPnl'] is not None]
     picked: dict[str, dict[str, Any]] = {}
-    for r in sorted([r for r in with_pnl if r['totalPnl'] > 0], key=lambda x: -x['totalPnl'])[:5]:
+    for r in sorted([r for r in with_pnl if r['totalPnl'] > 0], key=lambda x: -x['totalPnl'])[:4]:
         picked[r['code']] = r
-    for r in sorted([r for r in with_pnl if r['totalPnl'] < 0], key=lambda x: x['totalPnl'])[:5]:
+    for r in sorted([r for r in with_pnl if r['totalPnl'] < 0], key=lambda x: x['totalPnl'])[:4]:
         picked[r['code']] = r
-    for r in sorted(rows, key=lambda x: -x['grossVal'])[:5]:
+    for r in sorted(rows, key=lambda x: -x['grossVal'])[:4]:
         picked[r['code']] = r
     return {
         'sessions': len(dates),
@@ -171,7 +171,7 @@ def _build_sparse_broker_series(
             score_by_code[code] = score_by_code.get(code, 0.0) + abs(nv)
             origin_by_code[code] = orig
 
-    top_codes = [c for c, _ in sorted(score_by_code.items(), key=lambda x: -x[1])[:12]]
+    top_codes = [c for c, _ in sorted(score_by_code.items(), key=lambda x: -x[1])[:8]]
     obs_dates = sorted(merged_by_date)
     obs_indices = [date_to_idx[d] for d in obs_dates]
 

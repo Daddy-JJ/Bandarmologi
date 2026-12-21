@@ -16,7 +16,8 @@ SOURCES = [
     'Mesinsaham MCP OHLCV & broker trades (primer)',
     'Arsip EODMAX historis & registry broker (kontinuitas lokal)',
 ]
-MAX_CAMPAIGNS_PER_TICKER = 8
+MAX_CAMPAIGNS_CORE15 = 8
+MAX_CAMPAIGNS_NON_CORE = 4
 
 
 def _compact_campaign(camp: dict[str, Any]) -> dict[str, Any]:
@@ -62,6 +63,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=ROOT / 'data' / 'decisions.json')
     args = parser.parse_args()
+    universe_path = ROOT / 'data' / 'raw' / 'lq45_universe.json'
+    core15 = set(json.loads(universe_path.read_text(encoding='utf-8')).get('core15') or []) if universe_path.is_file() else set()
     now = datetime.now(timezone(timedelta(hours=7))).isoformat(timespec='seconds')
     decisions: list[dict[str, Any]] = []
     as_ofs: list[str] = []
@@ -76,7 +79,8 @@ def main() -> None:
                 c.get('brokerCode') or '',
             )
         )
-        row['campaigns'] = [_compact_campaign(c) for c in campaigns[:MAX_CAMPAIGNS_PER_TICKER]]
+        max_camps = MAX_CAMPAIGNS_CORE15 if item['ticker'] in core15 else MAX_CAMPAIGNS_NON_CORE
+        row['campaigns'] = [_compact_campaign(c) for c in campaigns[:max_camps]]
         sessions_21 = item['sessions'][-21:]
         bars_by_date = {b['date']: b for b in item.get('bars') or [] if b.get('date')}
         dominance = build_market_dominance_series(sessions_21, bars_by_date, item.get('foreign') or {})

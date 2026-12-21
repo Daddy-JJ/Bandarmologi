@@ -30,12 +30,13 @@ jobs:
           ref: main
           fetch-depth: 1
 
-      - name: Check MCP_API_KEY secret
+      - name: Check API key secrets
         env:
           MCP_API_KEY: ${{ secrets.MCP_API_KEY }}
+          EODMAX_API_KEY: ${{ secrets.EODMAX_API_KEY }}
         run: |
-          if [ -z "$MCP_API_KEY" ]; then
-            echo "::error::Secret MCP_API_KEY belum diset di GitHub Actions Secrets repository ini."
+          if [ -z "$MCP_API_KEY" ] && [ -z "$EODMAX_API_KEY" ]; then
+            echo "::error::Minimal salah satu secret EODMAX_API_KEY atau MCP_API_KEY harus diset di GitHub Actions Secrets."
             exit 1
           fi
 
@@ -51,6 +52,9 @@ jobs:
       - name: Pull daily IDX data & run analysis engines
         env:
           MCP_API_KEY: ${{ secrets.MCP_API_KEY }}
+          MCP_SERVER_URL: ${{ secrets.MCP_SERVER_URL }}
+          EODMAX_API_KEY: ${{ secrets.EODMAX_API_KEY }}
+          EODMAX_BASE_URL: ${{ secrets.EODMAX_BASE_URL }}
           FORCE_SYNC: ${{ inputs.force || 'false' }}
         run: |
           args="--allow-catchup"

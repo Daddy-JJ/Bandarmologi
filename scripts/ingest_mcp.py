@@ -332,10 +332,14 @@ def main() -> None:
         ob_eod_date = _pick_eod_orderbook_date(tick_data) or eod_date
         ob_am_date = _pick_am_orderbook_date(tick_data)
 
+        prev_sources = store.get('sources') or {}
+        merged_eod = max([d for d in (prev_sources.get('eodDate'), eod_date) if d], default=None)
+        merged_bt = max([d for d in (prev_sources.get('brokerTradesDate'), broker_trades_until) if d], default=None)
         store['sources'] = {
-            'provider': 'mesinsaham-data',
-            'eodDate': eod_date,
-            'brokerTradesDate': broker_trades_until,
+            **prev_sources,
+            'provider': 'eodmax+mesinsaham' if prev_sources.get('eodmaxEodDate') else 'mesinsaham-data',
+            'eodDate': merged_eod,
+            'brokerTradesDate': merged_bt,
             'tickDate': full_tick_date,
             'latestTickPartialDate': latest_tick_any if latest_tick_any != full_tick_date else None,
             'orderbookDate': ob_eod_date,

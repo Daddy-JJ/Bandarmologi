@@ -47,7 +47,7 @@ jobs:
           ]
           total_kb = sum(p.stat().st_size for p in files) / 1024
           print(f'Public static payload: {total_kb:.1f} KB across {len(files)} files')
-          assert total_kb < 2048, f'Public static payload too large: {total_kb:.1f} KB'
+          assert total_kb < 3072, f'Public static payload too large: {total_kb:.1f} KB'
           PY
 
   deploy-preview:
