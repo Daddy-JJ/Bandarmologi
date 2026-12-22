@@ -1034,9 +1034,201 @@
 }
 .preset-btn .cnt {
   flex: none;
-  font-family: var(--font-heading);
+  font-family: var(--font-mono);
   font-size: 11px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--color-muted);
+  background: color-mix(in srgb, #FFFFFF 12%, transparent);
+  color: var(--rail-fg);
+}
+
+/* ==========================================================================
+   Jalur Transit — Screener Split Layout, Quick-Audit Drawer & Navy Rail Presets
+   ========================================================================== */
+
+/* Keep preset-sidebar sleek inside the committed MRT Navy rail */
+.sidebar .nav-preset-panel {
+  margin: 4px 0 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--rail-border);
+  border-radius: 6px;
+  background: color-mix(in srgb, #000000 18%, var(--rail-bg));
+}
+.sidebar .preset-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--rail-fg);
+  padding: 2px 0;
+}
+.sidebar .preset-sidebar-head::-webkit-details-marker { display: none; }
+.sidebar .radar-inline-btn { color: #7EE2C3; font-family: var(--font-body); }
+.sidebar .radar-inline-btn:hover { color: #FFFFFF; }
+.sidebar .preset-group-title {
+  color: var(--rail-muted);
+  font-size: 11px;
+  margin-top: 8px;
+}
+.sidebar .preset-btn {
+  color: var(--rail-muted);
+  font-size: 12px;
+}
+.sidebar .preset-btn:hover {
+  background: var(--rail-surface);
+  color: #FFFFFF;
+}
+.sidebar .preset-btn[aria-pressed="true"] {
+  background: var(--rail-active-bg);
+  border-color: var(--rail-active-accent);
+  color: #FFFFFF;
+}
+
+/* Compact 1-row pillar lens strip so screening rows sit above 1280×800 */
+.pillar-hub {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.pillar-card {
+  padding: 8px 11px;
+  gap: 3px;
+  box-shadow: none;
+}
+.pillar-num { font-size: 16px; }
+.pillar-one-line { display: none; }
+.pillar-picks { margin-top: 2px; }
+.pillar-card[data-active="true"] {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 7%, var(--color-card));
+}
+
+/* Screener + Sticky Right Quick-Audit Drawer */
+.intel-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+.intel-filters select,
+.intel-filters input {
+  height: 36px;
+}
+.radar-table {
+  min-width: 0;
+}
+.radar-table th,
+.radar-table td {
+  padding: 8px 8px;
+}
+.screener-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 332px;
+  gap: 14px;
+  align-items: start;
+}
+.quick-audit-drawer {
+  position: sticky;
+  top: calc(var(--topbar-h) + 12px);
+  max-height: calc(100vh - var(--topbar-h) - 24px);
+  overflow-y: auto;
+  border-color: var(--color-border-strong);
+}
+.quick-audit-drawer .panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--color-card);
+}
+.qa-ticker {
+  font-family: var(--font-heading);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.qa-hero {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+.qa-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Stack 3-layer detail cards neatly inside the 356px drawer */
+.quick-audit-drawer .screener-3layer-grid {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+.quick-audit-drawer .takeaway-grid {
+  grid-template-columns: 1fr;
+}
+.quick-audit-drawer .intel-detail-grid {
+  grid-template-columns: 1fr;
+}
+.quick-audit-drawer .l2-stat-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Clean tabular styling for screening table */
+.radar-table th {
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--color-border-strong);
+}
+.radar-table td {
+  font-size: var(--fs-sm);
+}
+.radar-table tr.is-selected td {
+  background: var(--flow-buy-bg);
+}
+
+/* Make intent buttons clean flat pills */
+.intent-btn {
+  min-height: 30px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  border-radius: 6px;
+}
+.intent-btn[aria-pressed="true"] {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.cal-seg {
+  border-color: var(--color-border-strong);
+  border-radius: 6px;
+}
+.cal-seg button {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  min-height: 32px;
+}
+.cal-seg button[aria-pressed="true"] {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+@media (max-width: 1480px) {
+  .screener-split { grid-template-columns: 1fr; }
+  .quick-audit-drawer { position: static; max-height: none; }
+  .quick-audit-drawer .screener-3layer-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .pillar-hub { grid-template-columns: 1fr; }
+  .quick-audit-drawer .screener-3layer-grid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

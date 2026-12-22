@@ -1,6 +1,6 @@
 'use strict';
 
-import { callMcpTool, esc, fmtIDR, fmtPct, fmtPrice, getBrokerMeta, renderAiMarkdown, requestAiAnalysis, sortDesc } from './lib.js';
+import { buildFreshnessStripHtml, callMcpTool, esc, fmtIDR, fmtPct, fmtPrice, getBrokerMeta, initQuickJump, renderAiMarkdown, renderWindowDivergingBars, requestAiAnalysis, sortDesc } from './lib.js';
 
 const numFmt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 const intFmt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
@@ -702,10 +702,10 @@ function flowDecisionSection(d) {
   const { nodes, defaultIdx } = mergeFlowNodes(d.pipeline, d.tree);
   let selectedIdx = defaultIdx;
 
-  const graph = el('div', null, 'flow-graph');
+  const graph = el('div', null, 'flow-graph transit-rail');
   graph.setAttribute('role', 'group');
   graph.setAttribute('aria-label', 'Simpul alur keputusan berurutan');
-  const inspector = el('div', null, 'flow-inspector');
+  const inspector = el('div', null, 'flow-inspector transit-spur');
 
   const renderInspector = () => {
     const n = nodes[selectedIdx] || nodes[0];
@@ -740,10 +740,13 @@ function flowDecisionSection(d) {
   };
 
   const nodeBtns = nodes.map((n, i) => {
-    const btn = el('button', null, 'flow-node');
+    const btn = el('button', null, 'flow-node transit-station');
     btn.type = 'button';
     btn.dataset.status = n.status;
     btn.setAttribute('aria-pressed', String(i === selectedIdx));
+
+    const dot = el('span', n.blockedReason ? '!' : n.status === 'PASS' ? '✓' : '—', 'transit-dot');
+    dot.setAttribute('aria-hidden', 'true');
 
     const top = el('div', null, 'flow-node-top');
     top.append(el('span', n.nodeId, 'flow-node-id'), badge(n.status));
@@ -755,7 +758,7 @@ function flowDecisionSection(d) {
     sub.append(svgIcon(n.blockedReason ? 'WARN' : n.status === 'PASS' ? 'PASS' : 'UNAVAILABLE'));
     sub.append(document.createTextNode(n.blockedReason ? 'Terblokir' : n.status === 'PASS' ? 'Lanjut ke hilir' : 'Menunggu hulu'));
 
-    btn.append(top, ans, sub);
+    btn.append(dot, top, ans, sub);
     btn.addEventListener('click', () => {
       selectedIdx = i;
       syncSelection(false);
@@ -3152,20 +3155,52 @@ function renderDecision(d) {
     const chartNode = candlestickBrokerChartSection(d.ticker, brokerBundle, d.calendar);
     const pnlNode = brokerPnlSection(d.ticker, brokerBundle);
 
+    const pulseWin = intelItem?.flowPulse?.windowsIdr || {};
+    const divWrap = el('section', null, 'panel sec cockpit-flow-card');
+    const divHead = el('div', null, 'panel-head');
+    divHead.append(el('h2', `Arus Bersih Multi-Sesi (${d.ticker})`), el('span', 'FAKTA', 'badge is-fakta'));
+    const divBody = el('div', null, 'panel-body');
+    const winChartHtml = renderWindowDivergingBars([
+      { label: '5D', value: typeof pulseWin['5'] === 'number' ? pulseWin['5'] : null, unit: 'idr', note: '5 sesi' },
+      { label: '10D', value: typeof pulseWin['10'] === 'number' ? pulseWin['10'] : null, unit: 'idr', note: '10 sesi' },
+      { label: '21D', value: typeof pulseWin['21'] === 'number' ? pulseWin['21'] : null, unit: 'idr', note: '21 sesi' },
+      { label: '63D', value: typeof pulseWin['63'] === 'number' ? pulseWin['63'] : null, unit: 'idr', note: '63 sesi' },
+    ]);
+    divBody.innerHTML = winChartHtml
+      ? `${winChartHtml}<p class="desk-muted" style="margin:10px 0 0;font-size:12px">Skala sejajar dari sumbu nol. Hijau = net beli, merah = net jual, arsir = data belum cukup.</p>`
+      : '<p class="desk-muted">Data jendela multi-sesi belum tersedia untuk emiten ini.</p>';
+    divWrap.append(divHead, divBody);
+
+    const topPair = el('div', null, 'cockpit-top-pair');
+    topPair.append(unifiedPriceMapSection(d, intelItem), divWrap);
+
+    const roadmapPanel = el('section', null, 'panel sec');
+    const rmHead = el('div', null, 'panel-head');
+    rmHead.append(el('h2', 'Cakupan Sumber Data & Batasan Saat Ini'), el('span', 'FAKTA', 'badge is-fakta'));
+    const rmBody = el('div', null, 'panel-body');
+    const rmList = el('ul', null, 'content-list');
+    [
+      `Rekonsiliasi "Histori Singkat": Smart Money (Radar) memakai batas <10 sesi flow, sedangkan Intel Bandar memakai batas <17/21 sesi. Perbedaan jumlah berasal dari dua jendela berbeda, bukan salah hitung.`,
+      `Cutoff campuran jujur: harga & broker summary diperbarui lebih dulu dari data Tick/Order Book/Fundamental; perhatikan pil peringatan di header sebelum mengambil kesimpulan.`,
+      `Celah data eksternal (belum tersedia di feed saat ini): pemisahan broker -F / -D per sesi, komposisi 9 tipe investor & keterbukaan kepemilikan ≥1% OJK/KSEI, serta validasi walk-forward out-of-sample jangka panjang.`,
+    ].forEach((txt) => rmList.append(el('li', txt)));
+    rmBody.append(rmList);
+    roadmapPanel.append(rmHead, rmBody);
+
     reportEl.replaceChildren(
       stock,
       confluenceSummarySection(d, intelItem, l2Entry, sources),
       ...buildDecisionTabs({
         ringkasan: [
-          unifiedPriceMapSection(d, intelItem),
-          planSection(d, isStale),
           flowDecisionSection(d),
+          topPair,
+          ...(chartNode ? [chartNode] : []),
+          planSection(d, isStale),
           evidenceRiskSection(d),
           aiAnalystSection(d, isStale, l2Entry, intelItem),
           fold(deterministicMemoSection(d, intelItem, l2Entry, sources), 'Memo ringkas otomatis', false),
         ],
         grafik: [
-          ...(chartNode ? [chartNode] : []),
           ...(pnlNode ? [pnlNode] : []),
           brokerCalendarSection(d.calendar),
           fold(campaignsSection(d.campaigns), 'Bandingkan jendela 5 / 10 / 21 / 63 sesi', true),
@@ -3175,6 +3210,7 @@ function renderDecision(d) {
         ],
         audit: [
           basisPanel,
+          roadmapPanel,
           bandarmologyGlossarySection(),
         ],
       }),
@@ -3389,8 +3425,54 @@ function renderDecision(d) {
       const requested = requestedRaw ? requestedRaw.trim().toUpperCase() : null;
       const fallback = buckets.find((b) => b.items.length)?.items[0]?.ticker || [...items.keys()][0];
 
+      const freshHost = $('fresh-strip-host');
+      if (freshHost) {
+        const src = layer2Payload?.sources || {};
+        freshHost.innerHTML = buildFreshnessStripHtml([
+          { label: 'EOD', date: src.eodDate || data.data_as_of },
+          { label: 'Broker', date: src.brokerTradesDate || data.data_as_of },
+          { label: 'Tick', date: src.tickDate || null },
+          { label: 'OB', date: src.orderbookDate || null },
+        ], src.eodDate || data.data_as_of);
+      }
+      initQuickJump({
+        getItems: () => {
+          const out = [];
+          const seen = new Set();
+          for (const it of items.values()) {
+            seen.add(it.ticker);
+            out.push({
+              ticker: it.ticker,
+              rating: it.rating,
+              status: PHASE_LABELS[it.phase] ?? it.phase,
+              close: it.price?.close ?? it.close ?? null,
+              dominance: it.dominance?.label || null,
+            });
+          }
+          if (layer2Payload?.byTicker) {
+            for (const [sym, entry] of Object.entries(layer2Payload.byTicker)) {
+              if (seen.has(sym)) continue;
+              out.push({ ticker: sym, rating: null, status: 'Radar dinamis', close: entry?.lastClose ?? null, dominance: null });
+            }
+          }
+          const order = { A: 0, B: 1, C: 2, D: 3 };
+          return out.sort((a, b) => (order[a.rating] ?? 9) - (order[b.rating] ?? 9) || a.ticker.localeCompare(b.ticker));
+        },
+        onSelect: (chosen) => {
+          if (items.has(chosen.ticker)) {
+            selectTicker(chosen.ticker);
+          } else if (layer2Payload?.byTicker?.[chosen.ticker]) {
+            renderDynamicTicker(chosen.ticker, layer2Payload.byTicker[chosen.ticker]);
+            const url = new URL(location.href);
+            url.searchParams.set('ticker', chosen.ticker);
+            history.replaceState(null, '', url);
+          }
+        },
+      });
+
       setLoading(false);
-      setQuadOpen(true);
+      // Collapse 47-chip quadrant picker by default so Verdict + Transit Diagram sit above the fold!
+      setQuadOpen(false);
       quadToggle.disabled = false;
       if (requested && items.has(requested)) {
         renderDecision(items.get(requested));

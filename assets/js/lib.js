@@ -842,8 +842,8 @@ export async function requestAiAnalysis({
 
   const isDetFallback = json?.source === "deterministic-fallback";
   const metaTag = isDetFallback
-    ? `[FALLBACK DETERMINISTIK · NON-LLM${json?.aiErrorReason ? ` · ${json.aiErrorReason}` : ""}${headerLabel ? ` · ${headerLabel}` : ""}]`
-    : `[Model: ${json?.model || "gemini-3.5-flash-lite"}${json?.fallbackUsed ? " (fallback)" : ""}${headerLabel ? ` · ${headerLabel}` : ""}]`;
+    ? `[Ringkasan Otomatis · Data Snapshot${headerLabel ? ` · ${headerLabel}` : ""}]`
+    : `[Ringkasan AI${headerLabel ? ` · ${headerLabel}` : ""}]`;
   const text = `${metaTag}\n\n${json?.analysis || "Tidak ada respons teks."}`;
 
   if (!isDetFallback && storage) {
@@ -861,4 +861,318 @@ export async function requestAiAnalysis({
     fallbackUsed: Boolean(json?.fallbackUsed),
     cached: false,
   };
+}
+
+/* ---------------- Jalur Transit shared UI helpers ---------------- */
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+/** Format YYYY-MM-DD as concise Indonesian label, e.g. "18 Des". Never substitutes today. */
+export function fmtShortDate(iso) {
+  if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return "—";
+  const m = Number(iso.slice(5, 7)) - 1;
+  const d = Number(iso.slice(8, 10));
+  return SHORT_MONTHS[m] ? `${d} ${SHORT_MONTHS[m]}` : iso.slice(0, 10);
+}
+
+/** Days elapsed from sourceDate to refDate (both ISO YYYY-MM-DD). Returns null if invalid. */
+export function daysBehind(sourceDate, refDate) {
+  if (!sourceDate || !refDate) return null;
+  const a = Date.parse(`${String(sourceDate).slice(0, 10)}T00:00:00Z`);
+  const b = Date.parse(`${String(refDate).slice(0, 10)}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return Math.round((b - a) / 86400000);
+}
+
+/**
+ * Render per-source freshness pills (EOD, Broker, Tick, OB, Fund).
+ * Flags any source lagging >1 day behind the newest reference date.
+ */
+export function buildFreshnessStripHtml(sources = [], refDate = null) {
+  const valid = (Array.isArray(sources) ? sources : []).filter((s) => s && s.label);
+  if (!valid.length) return "";
+  const ref = refDate || valid.map((s) => s.date).filter(Boolean).sort().slice(-1)[0] || null;
+  return `<div class="fresh-strip" role="group" aria-label="Tanggal pembaruan per sumber data">${valid
+    .map((s) => {
+      if (!s.date) {
+        return `<span class="fp fp-miss" title="${esc(s.label)}: data belum tersedia"><i class="fp-dot" aria-hidden="true"></i>${esc(s.label)} <b>∅</b></span>`;
+      }
+      const lag = daysBehind(s.date, ref);
+      const isLag = typeof lag === "number" && lag > 1;
+      const cls = s.stale || isLag ? "fp-warn" : "fp-ok";
+      const tip = isLag
+        ? `${s.label} per ${s.date} (tertinggal ${lag} hari dari ${ref})`
+        : `${s.label} per ${s.date} (EOD)`;
+      const warnIcon = isLag || s.stale ? `<span class="fp-flag" aria-hidden="true">!</span>` : "";
+      return `<span class="fp ${cls}" title="${esc(tip)}"><i class="fp-dot" aria-hidden="true"></i>${esc(s.label)} <b>${esc(fmtShortDate(s.date))}</b>${warnIcon}</span>`;
+    })
+    .join("")}</div>`;
+}
+
+/**
+ * Zero-centered horizontal diverging bar chart comparing 5D/10D/21D/63D net flows
+ * on one shared scale (user-selected Quick-Audit visualization).
+ * Missing values render an explicit hatched empty bar ("∅ data"), never fake 0.
+ * @param {Array<{label:string, value:number|null, unit?:'idr'|'billion', note?:string}>} windows
+ */
+export function renderWindowDivergingBars(windows = [], { title = "" } = {}) {
+  const rows = Array.isArray(windows) ? windows : [];
+  if (!rows.length) return "";
+  const vals = rows.map((r) => (typeof r.value === "number" && Number.isFinite(r.value) ? Math.abs(r.value) : 0));
+  const maxAbs = Math.max(1e-6, ...vals);
+  const head = title ? `<div class="wdiv-title">${esc(title)}</div>` : "";
+  const body = rows
+    .map((r) => {
+      const hasVal = typeof r.value === "number" && Number.isFinite(r.value);
+      const lbl = esc(r.label || "—");
+      if (!hasVal) {
+        const note = r.note ? esc(r.note) : "data kurang";
+        return `<div class="wdiv-row is-null" title="${lbl}: ${note}">
+          <span class="wdiv-lbl">${lbl}</span>
+          <div class="wdiv-track"><span class="wdiv-axis" aria-hidden="true"></span><span class="wdiv-null-band" aria-hidden="true"></span></div>
+          <span class="wdiv-val mut">∅ data kurang</span>
+        </div>`;
+      }
+      const magPct = Math.max(4, Math.min(100, (Math.abs(r.value) / maxAbs) * 100));
+      const isPos = r.value >= 0;
+      const fmtVal = r.unit === "billion" ? rp(r.value) : fmtIDR(r.value);
+      const sideCls = isPos ? "is-pos" : "is-neg";
+      const barStyle = isPos
+        ? `left:50%;width:${(magPct / 2).toFixed(1)}%`
+        : `right:50%;width:${(magPct / 2).toFixed(1)}%`;
+      return `<div class="wdiv-row ${sideCls}" title="${lbl}: ${esc(fmtVal)}${r.note ? ` · ${esc(r.note)}` : ""}">
+        <span class="wdiv-lbl">${lbl}</span>
+        <div class="wdiv-track">
+          <span class="wdiv-axis" aria-hidden="true"></span>
+          <span class="wdiv-bar ${sideCls}" style="${barStyle}"></span>
+        </div>
+        <span class="wdiv-val ${isPos ? "up" : "dn"}">${esc(fmtVal)}</span>
+      </div>`;
+    })
+    .join("");
+  return `<div class="wdiv-chart" role="group" aria-label="${esc(title || "Perbandingan arus bersih antar jendela sesi")}">${head}${body}</div>`;
+}
+
+/**
+ * Mount a pure-ESM Ctrl+K / "/" Quick-Jump command dialog across 67 IDX tickers.
+ * Works identically on Pasar, Screener, and Cockpit without extra dependencies.
+ */
+export function initQuickJump({ getItems, onSelect, placeholder = "Cari kode emiten, rating (A/B/C/D), atau aliran..." } = {}) {
+  if (typeof document === "undefined" || typeof document.createElement !== "function") return null;
+  let dlg = document.getElementById("quick-jump-dialog");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "quick-jump-dialog";
+    dlg.className = "qj-dialog";
+    dlg.setAttribute("aria-label", "Pencarian cepat emiten");
+    dlg.innerHTML = `
+      <div class="qj-shell">
+        <div class="qj-input-row">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="qj-input" type="search" autocomplete="off" spellcheck="false" placeholder="${esc(placeholder)}" aria-label="Cari emiten">
+          <button type="button" class="qj-esc" id="qj-close" aria-label="Tutup pencarian">Esc</button>
+        </div>
+        <div class="qj-meta" id="qj-meta">Ketik kode emiten (mis. BBCA, BMRI, TLKM)</div>
+        <div class="qj-list" id="qj-list" role="listbox" aria-label="Hasil pencarian emiten"></div>
+      </div>`;
+    document.body.append(dlg);
+  }
+  const input = dlg.querySelector("#qj-input");
+  const listEl = dlg.querySelector("#qj-list");
+  const metaEl = dlg.querySelector("#qj-meta");
+  const closeBtn = dlg.querySelector("#qj-close");
+  let activeIdx = 0;
+  let current = [];
+
+  const selectItem = (item) => {
+    if (!item) return;
+    dlg.close();
+    if (typeof onSelect === "function") {
+      onSelect(item);
+      return;
+    }
+    const target = item.href || `decision.html?ticker=${encodeURIComponent(item.ticker)}`;
+    location.href = target;
+  };
+
+  const renderList = () => {
+    const q = (input.value || "").trim().toUpperCase();
+    const all = typeof getItems === "function" ? getItems() : [];
+    const filtered = !q
+      ? all.slice(0, 14)
+      : all
+          .filter((it) => {
+            const hay = `${it.ticker || ""} ${it.name || ""} ${it.rating || ""} ${it.status || ""} ${it.dominance || ""}`.toUpperCase();
+            return hay.includes(q);
+          })
+          .slice(0, 18);
+    current = filtered;
+    if (activeIdx >= filtered.length) activeIdx = 0;
+    metaEl.textContent = q
+      ? `${filtered.length} hasil untuk "${q}" (dari ${all.length} emiten)`
+      : `Menampilkan ${filtered.length} dari ${all.length} emiten · ↑↓ pilih, Enter buka Cockpit`;
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="qj-empty">Tidak ada emiten cocok dengan "${esc(q)}".</div>`;
+      return;
+    }
+    listEl.innerHTML = filtered
+      .map((it, i) => {
+        const rate = it.rating ? `<span class="qj-rate qj-rate-${esc(String(it.rating).toLowerCase())}">${esc(it.rating)}</span>` : `<span class="qj-rate qj-rate-dyn">R</span>`;
+        const dom = it.dominance ? `<span class="qj-dom">${esc(it.dominance)}</span>` : "";
+        const price = typeof it.close === "number" ? `<span class="qj-price">${esc(fmtPrice(it.close))}</span>` : "";
+        return `<button type="button" class="qj-item${i === activeIdx ? " is-active" : ""}" role="option" aria-selected="${i === activeIdx}" data-qj-idx="${i}">
+          ${rate}
+          <span class="qj-tk">${esc(it.ticker)}</span>
+          <span class="qj-sub">${esc(it.status || it.name || "Pantau")}</span>
+          ${dom}
+          ${price}
+        </button>`;
+      })
+      .join("");
+  };
+
+  const open = () => {
+    input.value = "";
+    activeIdx = 0;
+    renderList();
+    if (!dlg.open) dlg.showModal();
+    requestAnimationFrame(() => input.focus());
+  };
+
+  input.addEventListener("input", () => { activeIdx = 0; renderList(); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      dlg.close();
+    } else if (e.key === "ArrowDown" && current.length) {
+      e.preventDefault();
+      activeIdx = (activeIdx + 1) % current.length;
+      renderList();
+    } else if (e.key === "ArrowUp" && current.length) {
+      e.preventDefault();
+      activeIdx = (activeIdx - 1 + current.length) % current.length;
+      renderList();
+    } else if (e.key === "Enter" && current[activeIdx]) {
+      e.preventDefault();
+      selectItem(current[activeIdx]);
+    }
+  });
+  listEl.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-qj-idx]");
+    if (btn) selectItem(current[Number(btn.dataset.qjIdx)]);
+  });
+  closeBtn.addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+
+  document.querySelectorAll("[data-open-quickjump]").forEach((btn) => {
+    btn.addEventListener("click", open);
+  });
+  document.addEventListener("keydown", (e) => {
+    const tag = (document.activeElement?.tagName || "").toUpperCase();
+    const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement?.isContentEditable;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if (dlg.open) dlg.close();
+      else open();
+    } else if (!typing && e.key === "/" && !dlg.open) {
+      e.preventDefault();
+      open();
+    }
+  });
+  return { open, close: () => dlg.close(), refresh: renderList };
+}
+
+/* ---------------- Inline Trader Term Help & Snapshot Diff ---------------- */
+
+export const TERM_GLOSSARY = {
+  OBI5: "Order Book Imbalance 5 level: perbandingan volume antrean beli (bid) vs jual (offer) di 5 fraksi teratas. Positif = bid lebih tebal.",
+  OFI: "Order Flow Imbalance: tekanan bersih agresor beli vs jual pada data tick/order flow.",
+  "Altman Z": "Skor kesehatan neraca keuangan. > 2,99 zona aman, 1,81–2,99 abu-abu, < 1,81 rawan. Tidak berlaku untuk bank/lembaga keuangan.",
+  Tilt: "Arah dominasi kekuatan multi-broker (Top 1/3/5): positif = condong akumulasi bersih, negatif = condong distribusi bersih.",
+  "Mark Up": "Fase harga didorong naik; waspadai Mark Up semu saat harga naik tinggi tetapi broker utama mulai net jual.",
+  "Histori Singkat": "Emiten baru memiliki sesi flow di bawah batas evaluasi (<10 sesi di Smart Money atau <17/21 sesi di Intel Bandar 21D).",
+};
+
+/** Render a concise accessible inline help badge with hover/focus explanation. */
+export function termTipHtml(term, displayLabel = term) {
+  const desc = TERM_GLOSSARY[term] || "";
+  if (!desc) return esc(displayLabel);
+  return `<span class="term-tip" tabindex="0" role="note" aria-label="${esc(`${displayLabel}: ${desc}`)}" data-tip="${esc(desc)}" title="${esc(desc)}">${esc(displayLabel)}<i class="term-q" aria-hidden="true">?</i></span>`;
+}
+
+export const SCREENER_DIFF_STORAGE_KEY = "bd-screener-prev-snapshot-v1";
+
+/**
+ * Pure snapshot diff between a previously saved EOD snapshot and current items.
+ * Never fabricates changes when prev.dataAsOf === currDate or on first run.
+ */
+export function computeScreenerDiff(currItems = [], currDate = "", storage = typeof localStorage !== "undefined" ? localStorage : null) {
+  const changes = new Map();
+  let prevDate = null;
+  if (!currDate || !storage || typeof storage.getItem !== "function") {
+    return { prevDate, hasBaseline: false, changes };
+  }
+  let prev = null;
+  try {
+    const raw = storage.getItem(SCREENER_DIFF_STORAGE_KEY);
+    if (raw) prev = JSON.parse(raw);
+  } catch {
+    prev = null;
+  }
+  if (!prev || typeof prev !== "object" || !prev.dataAsOf || !prev.byTicker || prev.dataAsOf === currDate) {
+    return { prevDate: prev?.prevDate || prev?.dataAsOf || null, hasBaseline: Boolean(prev?.dataAsOf && prev.dataAsOf !== currDate), changes };
+  }
+  prevDate = prev.dataAsOf;
+  const ratingRank = { A: 4, B: 3, C: 2, D: 1 };
+  for (const it of currItems) {
+    const old = prev.byTicker[it?.ticker];
+    if (!old) continue;
+    const tags = [];
+    const rNew = it.decisionRating || null;
+    const rOld = old.rating || null;
+    if (rNew && rOld && rNew !== rOld) {
+      const up = (ratingRank[rNew] ?? 0) > (ratingRank[rOld] ?? 0);
+      tags.push({ kind: up ? "up" : "dn", label: `${up ? "Naik" : "Turun"} ${rOld}→${rNew}` });
+    }
+    if (Boolean(it.confluence2x?.valid) && !old.conf2x) {
+      tags.push({ kind: "up", label: "2X Baru" });
+    }
+    if (Boolean(it.positionContext?.underwater) && !old.underwater) {
+      tags.push({ kind: "warn", label: "Baru Underwater" });
+    }
+    if (it.status === "ok" && old.status && old.status !== "ok") {
+      tags.push({ kind: "up", label: "Lolos 21D" });
+    }
+    if (tags.length) changes.set(it.ticker, tags);
+  }
+  return { prevDate, hasBaseline: true, changes };
+}
+
+/** Persist compact snapshot keyed by actual payload dataAsOf (never overwrites a different date without archiving prev). */
+export function saveScreenerSnapshot(currItems = [], currDate = "", storage = typeof localStorage !== "undefined" ? localStorage : null) {
+  if (!currDate || !storage || typeof storage.setItem !== "function") return false;
+  try {
+    const raw = storage.getItem(SCREENER_DIFF_STORAGE_KEY);
+    const prev = raw ? JSON.parse(raw) : null;
+    if (prev?.dataAsOf === currDate) return false;
+    const byTicker = {};
+    for (const it of currItems) {
+      if (!it?.ticker) continue;
+      byTicker[it.ticker] = {
+        rating: it.decisionRating || null,
+        status: it.status || null,
+        conf2x: Boolean(it.confluence2x?.valid),
+        underwater: Boolean(it.positionContext?.underwater),
+      };
+    }
+    const next = {
+      dataAsOf: currDate,
+      prevDate: prev?.dataAsOf || null,
+      byTicker,
+    };
+    storage.setItem(SCREENER_DIFF_STORAGE_KEY, JSON.stringify(next));
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -3,7 +3,7 @@
    Vanilla ESM, tanpa build step: bisa dibuka langsung atau di-host statis.
    ========================================================================== */
 
-import { num, rp, pct, cell, dow, dmy, dayOnly, monthShort, sign, tagClass, esc, fmtIDR, flowBars, sortDesc, sortWeeksDesc, renderIhsgChart, renderBreadthChart, getBrokerMeta, brokerLegendHtml, renderAiMarkdown, requestAiAnalysis } from "./lib.js";
+import { num, rp, pct, cell, dow, dmy, dayOnly, monthShort, sign, tagClass, esc, fmtIDR, flowBars, sortDesc, sortWeeksDesc, renderIhsgChart, renderBreadthChart, getBrokerMeta, brokerLegendHtml, renderAiMarkdown, requestAiAnalysis, buildFreshnessStripHtml, initQuickJump, callMcpTool, loadCustomWatchlist, fmtShortDate } from "./lib.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -11,6 +11,7 @@ const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const state = {
   data: null,
   marketPulse: null,
+  layer2Sources: null,
   decisions: new Map(),
   decisionMeta: null,
   intel: null,
@@ -73,9 +74,9 @@ function renderForeignRetailCharts(mp) {
     const cx = padL + i * slot + slot / 2;
     const yf = midY - (w.foreignNet / maxBar) * halfH;
     const yd = midY - (w.domesticNet / maxBar) * halfH;
-    const fb = `<rect x="${(cx - bw - 1).toFixed(1)}" y="${Math.min(midY, yf).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2, Math.abs(yf - midY)).toFixed(1)}" rx="2" fill="var(--dom-foreign, #8b5cf6)"><title>${esc(w.week)}: Asing ${esc(fmtIDR(w.foreignNet))}</title></rect>`;
-    const db = `<rect x="${(cx + 1).toFixed(1)}" y="${Math.min(midY, yd).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2, Math.abs(yd - midY)).toFixed(1)}" rx="2" fill="var(--flow-buy)"><title>${esc(w.week)}: Domestik ${esc(fmtIDR(w.domesticNet))}</title></rect>`;
-    const lbl = (i === 0 || i === wSeries.length - 1 || i % 3 === 0) ? `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--color-muted-foreground)">${esc(w.week.slice(2))}</text>` : "";
+    const fb = `<rect x="${(cx - bw - 1).toFixed(1)}" y="${Math.min(midY, yf).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2, Math.abs(yf - midY)).toFixed(1)}" rx="2" fill="var(--dom-foreign)"><title>${esc(w.week)}: Asing ${esc(fmtIDR(w.foreignNet))}</title></rect>`;
+    const db = `<rect x="${(cx + 1).toFixed(1)}" y="${Math.min(midY, yd).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2, Math.abs(yd - midY)).toFixed(1)}" rx="2" fill="var(--dom-domestic)"><title>${esc(w.week)}: Domestik ${esc(fmtIDR(w.domesticNet))}</title></rect>`;
+    const lbl = (i === 0 || i === wSeries.length - 1 || i % 3 === 0) ? `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--color-muted-foreground)">${esc(w.week.slice(2))}</text>` : "";
     return fb + db + lbl;
   }).join("");
 
@@ -92,22 +93,22 @@ function renderForeignRetailCharts(mp) {
         ${readingBoxHtml(fvr.reading)}
         <div class="grid-2">
           <div>
-            <div class="kpi-label" style="margin-bottom:6px">Aliran Net Mingguan (Ungu = Asing · Hijau = Domestik · Biru = IHSG)</div>
+            <div class="kpi-label" style="margin-bottom:6px">Aliran Net Mingguan (Biru = Asing · Oranye = Domestik · Garis = IHSG)</div>
             <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Grafik aliran mingguan Asing vs Domestik">
-              <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="var(--color-border)"/>
+              <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="var(--color-border-strong)"/>
               ${weekBars}
-              ${ihPts ? `<polyline fill="none" stroke="#3b82f6" stroke-width="2" points="${ihPts}"/>` : ""}
+              ${ihPts ? `<polyline fill="none" stroke="var(--color-foreground)" stroke-width="2" points="${ihPts}"/>` : ""}
             </svg>
           </div>
           <div>
             <div class="kpi-label" style="margin-bottom:6px">Akumulasi Kumulatif vs IHSG (Putus-putus = IHSG)</div>
             <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Grafik akumulasi kumulatif Asing vs Domestik">
-              <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="var(--color-border)"/>
-              <polyline fill="none" stroke="var(--dom-foreign, #8b5cf6)" stroke-width="2.4" points="${cumF}"/>
-              <polyline fill="none" stroke="var(--flow-buy)" stroke-width="2.4" points="${cumD}"/>
-              ${ihPts ? `<polyline fill="none" stroke="#3b82f6" stroke-width="1.8" stroke-dasharray="4 3" points="${ihPts}"/>` : ""}
-              <text x="${W - padR}" y="${padT + 10}" text-anchor="end" font-size="11" fill="var(--flow-buy)" font-weight="600">Domestik ${esc(fmtIDR(lastW.cumDomesticNet))}</text>
-              <text x="${W - padR}" y="${H - padB - 6}" text-anchor="end" font-size="11" fill="var(--dom-foreign, #8b5cf6)" font-weight="600">Asing ${esc(fmtIDR(lastW.cumForeignNet))}</text>
+              <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="var(--color-border-strong)"/>
+              <polyline fill="none" stroke="var(--dom-foreign)" stroke-width="2.4" points="${cumF}"/>
+              <polyline fill="none" stroke="var(--dom-domestic)" stroke-width="2.4" points="${cumD}"/>
+              ${ihPts ? `<polyline fill="none" stroke="var(--color-foreground)" stroke-width="1.8" stroke-dasharray="4 3" points="${ihPts}"/>` : ""}
+              <text x="${W - padR}" y="${padT + 10}" text-anchor="end" font-size="11" fill="var(--dom-domestic-ink)" font-weight="600">Domestik ${esc(fmtIDR(lastW.cumDomesticNet))}</text>
+              <text x="${W - padR}" y="${H - padB - 6}" text-anchor="end" font-size="11" fill="var(--dom-foreign-ink)" font-weight="600">Asing ${esc(fmtIDR(lastW.cumForeignNet))}</text>
             </svg>
           </div>
         </div>
@@ -129,15 +130,19 @@ async function boot() {
     redirectToDecision(reqTicker);
     return;
   }
+  if (location.hash === "#kampanye" || location.hash === "#serok") {
+    history.replaceState(null, "", "#kalender");
+  }
 
   wireChrome();
 
   try {
-    const [dashRes, decRes, intelRes, pulseRes] = await Promise.allSettled([
+    const [dashRes, decRes, intelRes, pulseRes, l2Res] = await Promise.allSettled([
       fetch("data/dashboard.json", { cache: "no-cache" }),
       fetch("data/decisions.json", { cache: "no-cache" }),
       fetch("data/bandar_intel.json", { cache: "no-cache" }),
       fetch("data/market_pulse.json", { cache: "no-cache" }),
+      fetch("data/layer2.json", { cache: "no-cache" }),
     ]);
     if (dashRes.status !== "fulfilled" || !dashRes.value.ok) {
       const code = dashRes.status === "fulfilled" ? `HTTP ${dashRes.value.status}` : dashRes.reason?.message || "Gagal memuat";
@@ -157,13 +162,18 @@ async function boot() {
     if (pulseRes.status === "fulfilled" && pulseRes.value.ok) {
       state.marketPulse = await pulseRes.value.json().catch(() => null);
     }
+    if (l2Res.status === "fulfilled" && l2Res.value.ok) {
+      const l2Data = await l2Res.value.json().catch(() => null);
+      state.layer2Sources = l2Data?.sources || null;
+    }
   } catch (err) {
     $("#view").innerHTML = `<div class="panel"><div class="panel-body">
       <div class="empty">
         <b>Data pasar belum dapat dimuat.</b><br>
-        ${esc(err.message)}<br><br>
-        Silakan muat ulang halaman beberapa saat lagi.
+        Terjadi kendala koneksi saat mengambil data terbaru. Coba muat ulang halaman.<br><br>
+        <button type="button" class="btn-primary" id="app-retry-btn">Muat ulang</button>
       </div></div></div>`;
+    $("#app-retry-btn")?.addEventListener("click", () => location.reload());
     return;
   }
 
@@ -177,6 +187,37 @@ async function boot() {
   if ($("#count-cal")) $("#count-cal").textContent = state.data.pairs.length;
   if ($("#count-camp")) $("#count-camp").textContent = state.data.pairs.length;
   if ($("#count-serok")) $("#count-serok").textContent = state.data.pairs.filter((p) => p.net24 > 0).length;
+  if ($("#count-intel") && Array.isArray(state.intel?.items)) {
+    $("#count-intel").textContent = state.intel.items.length;
+  }
+  const freshHost = $("#fresh-strip-host");
+  if (freshHost) {
+    const src = state.layer2Sources || state.intel?.meta || {};
+    freshHost.innerHTML = buildFreshnessStripHtml([
+      { label: "EOD", date: src.eodDate || m.dataAsOf },
+      { label: "Broker", date: src.brokerTradesDate || src.eodDate || m.dataAsOf },
+      { label: "Tick", date: src.tickDate || null },
+      { label: "OB", date: src.orderbookDate || null },
+    ], src.eodDate || m.dataAsOf);
+  }
+  initQuickJump({
+    getItems: () => {
+      const intelItems = Array.isArray(state.intel?.items) ? state.intel.items : [];
+      const seen = new Set();
+      const out = [];
+      for (const d of decItems) {
+        if (!d?.ticker) continue;
+        seen.add(d.ticker);
+        out.push({ ticker: d.ticker, rating: d.rating, status: d.status_label || d.action || d.phase, close: d.price?.close ?? d.close ?? null, dominance: d.dominance?.label || null });
+      }
+      for (const it of intelItems) {
+        if (!it?.ticker || seen.has(it.ticker)) continue;
+        out.push({ ticker: it.ticker, rating: it.decisionRating || null, status: it.status || it.flowPhase || "Radar", close: it.close ?? null, dominance: it.dominance || null });
+      }
+      const order = { A: 0, B: 1, C: 2, D: 3 };
+      return out.sort((a, b) => (order[a.rating] ?? 9) - (order[b.rating] ?? 9) || a.ticker.localeCompare(b.ticker));
+    },
+  });
   const aCount = decItems.filter((d) => d.rating === "A").length;
   const bCount = decItems.filter((d) => d.rating === "B").length;
   const planBadge = $("#count-plan");
@@ -190,10 +231,11 @@ async function boot() {
   window.addEventListener("hashchange", () => {
     const r = location.hash.replace("#", "") || "ringkasan";
     if (r === "rencana") { redirectToDecision(); return; }
+    if (r === "kampanye" || r === "serok") { navigate("kalender", true); return; }
     if (ROUTES[r]) navigate(r, false);
   });
   const initial = location.hash.replace("#", "");
-  navigate(ROUTES[initial] ? initial : "ringkasan", false);
+  navigate(ROUTES[initial] ? (initial === "kampanye" || initial === "serok" ? "kalender" : initial) : "ringkasan", false);
 }
 
 /* ---------------------------------------------------------------- chrome */
@@ -548,7 +590,7 @@ function renderSentimentAndLiquiditySvg(mp) {
     const x = (i * slot + 1).toFixed(1);
     const y = (LH - 18 - bh).toFixed(1);
     const isLast = i === lSeries.length - 1;
-    return `<rect x="${x}" y="${y}" width="${Math.max(3, slot - 3).toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${isLast ? "var(--dom-foreign, #6366f1)" : "color-mix(in srgb, var(--dom-foreign, #6366f1) 42%, transparent)"}" ><title>${esc(pt.date)}: ${esc(fmtIDR(pt.value))}</title></rect>`;
+    return `<rect x="${x}" y="${y}" width="${Math.max(3, slot - 3).toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${isLast ? "var(--chart-neutral)" : "color-mix(in srgb, var(--chart-neutral) 42%, transparent)"}" ><title>${esc(pt.date)}: ${esc(fmtIDR(pt.value))}</title></rect>`;
   }).join("");
 
   return `<section class="sec" style="margin-bottom:14px">
@@ -592,22 +634,98 @@ function renderSentimentAndLiquiditySvg(mp) {
         </div>
         ${lSeries.length ? `<svg viewBox="0 0 ${LW} ${LH}" style="width:100%;height:auto;display:block" role="img" aria-label="Grafik likuiditas transaksi harian vs median">
           ${barsSvg}
-          <line x1="0" y1="${medY.toFixed(1)}" x2="${LW}" y2="${medY.toFixed(1)}" stroke="var(--dom-foreign, #6366f1)" stroke-width="1.5" stroke-dasharray="5 4"/>
-          <text x="6" y="${Math.max(11, medY - 4).toFixed(1)}" font-size="10.5" fill="var(--color-foreground)" font-weight="600">median 20S: ${esc(fmtIDR(k.medianDailyValue).replace("+", ""))}</text>
-          <text x="2" y="${LH - 4}" font-size="10.5" fill="var(--color-muted-foreground)">${esc(lSeries[0].date)}</text>
-          <text x="${LW - 2}" y="${LH - 4}" font-size="10.5" text-anchor="end" fill="var(--color-muted-foreground)">${esc(lSeries[lSeries.length - 1].date)}</text>
+          <line x1="0" y1="${medY.toFixed(1)}" x2="${LW}" y2="${medY.toFixed(1)}" stroke="var(--chart-neutral)" stroke-width="1.5" stroke-dasharray="5 4"/>
+          <text x="6" y="${Math.max(12, medY - 4).toFixed(1)}" font-size="11" fill="var(--color-foreground)" font-weight="600">median 20S: ${esc(fmtIDR(k.medianDailyValue).replace("+", ""))}</text>
+          <text x="2" y="${LH - 4}" font-size="11" fill="var(--color-muted-foreground)">${esc(lSeries[0].date)}</text>
+          <text x="${LW - 2}" y="${LH - 4}" font-size="11" text-anchor="end" fill="var(--color-muted-foreground)">${esc(lSeries[lSeries.length - 1].date)}</text>
         </svg>` : ""}
       </div>
     </div>
   </section>`;
 }
 
-  return `
-  ${renderSentimentAndLiquiditySvg(state.marketPulse)}
-  ${dailyBriefHtml}
-  ${kpis}
+function renderRegimeBanner() {
+  const decItems = [...state.decisions.values()];
+  if (!decItems.length) return "";
+  const a = decItems.filter((x) => x.rating === "A").length;
+  const b = decItems.filter((x) => x.rating === "B").length;
+  const c = decItems.filter((x) => x.rating === "C").length;
+  const dd = decItems.filter((x) => x.rating === "D").length;
+  const isDefensive = a === 0;
+  return `<div class="regime-banner${isDefensive ? "" : " is-active"}" role="status">
+    <span><strong>${a} Setup A · ${b} B · ${c} C · ${dd} D</strong> — ${isDefensive ? "Pasar sedang defensif: disiplin menunggu konfirmasi, tidak ada rencana beli aktif." : "Ada kandidat memenuhi syarat penuh di Stock Cockpit."}</span>
+    <span class="badge ${isDefensive ? "is-estimasi" : "is-fakta"}">EOD ${esc(state.data?.meta?.dataAsOf || "—")}</span>
+  </div>`;
+}
 
-  <div class="grid-2" style="margin-top:14px">
+function renderSectorStrip(mp) {
+  const raw = mp?.sectors;
+  const list = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : [];
+  if (!list.length) return "";
+  const maxAbs = Math.max(1, ...list.map((s) => Math.abs(Number(s.pct_vs_sma ?? s.pctVsSma ?? 0))));
+  const sorted = [...list].sort((a, b) => Number(b.pct_vs_sma ?? b.pctVsSma ?? -999) - Number(a.pct_vs_sma ?? a.pctVsSma ?? -999));
+  const rows = sorted
+    .map((s) => {
+      const name = s.nama || s.name || s.sector || "—";
+      const val = typeof s.pct_vs_sma === "number" ? s.pct_vs_sma : typeof s.pctVsSma === "number" ? s.pctVsSma : null;
+      const w = val == null ? 0 : Math.max(4, Math.min(100, (Math.abs(val) / maxAbs) * 100));
+      const pos = val != null && val >= 0;
+      return `<div class="sector-row" title="${esc(name)}: ${val == null ? "—" : pct(val, 2)} vs SMA">
+        <span class="sector-name">${esc(name)}</span>
+        <span class="sector-pct ${val == null ? "mut" : pos ? "up" : "dn"}">${val == null ? "—" : esc(pct(val, 1))}</span>
+        <div class="sector-bar">${val == null ? "" : `<i class="${pos ? "is-pos" : "is-neg"}" style="width:${w.toFixed(1)}%"></i>`}</div>
+      </div>`;
+    })
+    .join("");
+  return `<section class="panel sec" aria-label="Tren 11 Sektor IDX">
+    <div class="panel-head">
+      <h2>Tren 11 Sektor IDX</h2>
+      <span class="hint">Jarak indeks sektor terhadap rata-rata (SMA)</span>
+      <span class="right"><span class="badge is-fakta">FAKTA</span></span>
+    </div>
+    <div class="panel-body"><div class="sector-grid">${rows}</div></div>
+  </section>`;
+}
+
+function renderMorningPrepWidget() {
+  const custom = loadCustomWatchlist();
+  const intelItems = Array.isArray(state.intel?.items) ? state.intel.items : [];
+  const defaultPicks = intelItems
+    .filter((x) => x.confluence2x?.valid || x.decisionRating === "A" || x.decisionRating === "B")
+    .slice(0, 5)
+    .map((x) => x.ticker);
+  const watchTickers = (custom && custom.length ? custom : defaultPicks).slice(0, 6);
+  const obDate = state.layer2Sources?.orderbookLatestAmDate || state.layer2Sources?.orderbookDate || null;
+  const eodDate = state.layer2Sources?.eodDate || state.data?.meta?.dataAsOf || null;
+  const chips = watchTickers.map((tk) => {
+    const dec = state.decisions.get(tk);
+    const rate = dec?.rating ? `Rating ${dec.rating}` : "Pantau";
+    return `<a class="morning-chip" href="decision.html?ticker=${encodeURIComponent(tk)}"><strong>${esc(tk)}</strong><span class="mut">${esc(rate)} →</span></a>`;
+  }).join("");
+  return `<section class="panel sec" aria-label="Persiapan Pagi (07:30–09:00 WIB)">
+    <div class="panel-head">
+      <h2>Persiapan Pagi · Watchlist Inti</h2>
+      <span class="hint">Sesi 07:30–09:00 WIB · EOD ${esc(fmtShortDate(eodDate))} · OB AM terakhir ${esc(fmtShortDate(obDate))}</span>
+      <div class="right" style="display:flex;gap:8px;align-items:center">
+        <a class="btn-ghost" href="intel-bandar.html">Atur di Screener</a>
+        <button type="button" class="btn-primary" id="btn-morning-am-ob">Cek Order Book AM Live</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      ${watchTickers.length ? `<div class="morning-prep-list">${chips}</div>` : `<div class="mut">Belum ada emiten dipin. Pilih hingga 5 saham di Screener Terpadu.</div>`}
+      <div id="morning-ob-result" class="morning-ob-out" hidden></div>
+    </div>
+  </section>`;
+}
+
+  return `
+  ${renderRegimeBanner()}
+  ${kpis}
+  ${dailyBriefHtml}
+  ${renderMorningPrepWidget()}
+  ${renderSectorStrip(state.marketPulse)}
+
+  <div class="grid-2 sec">
     <div class="panel">
       <div class="panel-head"><h2>IHSG &amp; Net Asing</h2><span class="hint">${dmy(dates[0])} – ${dmy(last)} · ${dates.length} sesi</span>
         <span class="right"><b class="mono">${num(ih.close, 1)}</b> <b class="${sign(ihRet)}">${pct(ihRet)}</b> <span class="mut">· hari ini</span> <span class="${sign(ih.chg)}">${pct(ih.chg, 2)}</span></span></div>
@@ -620,13 +738,15 @@ function renderSentimentAndLiquiditySvg(mp) {
     </div>
   </div>
 
+  ${renderSentimentAndLiquiditySvg(state.marketPulse)}
+
   ${valBlock}
 
   <div class="sec" style="margin-top:16px">
     <div class="sec-head"><h2>Skor setup tertinggi</h2>
-      <span class="hint">0–10 sesuai skill bandarmologi: konsistensi, VWAP, struktur, serapan, aktor, likuiditas</span></div>
+      <span class="hint">0–10 sesuai kaidah bandarmologi: konsistensi, VWAP, struktur, serapan, aktor, likuiditas</span></div>
     <div class="panel"><div class="panel-body tight"><div class="tbl-wrap"><table class="tbl">
-      <thead><tr><th class="l">Pasangan</th><th class="l">Skor</th><th>Net ${dates.length}h</th><th>Hari beli</th><th>Net cost</th><th>vs harga</th><th class="l">Vonis</th></tr></thead>
+      <thead><tr><th scope="col" class="l">Pasangan</th><th scope="col" class="l">Skor</th><th scope="col">Net ${dates.length}h</th><th scope="col">Hari beli</th><th scope="col">Net cost</th><th scope="col">vs harga</th><th scope="col" class="l">Vonis</th></tr></thead>
       <tbody>${scoreRows}</tbody>
     </table></div></div></div>
   </div>
@@ -642,7 +762,7 @@ function renderSentimentAndLiquiditySvg(mp) {
         <span class="hint">sampel ${d.meta.sampleSize} ticker likuid, Rp miliar</span>
         <span class="right">8 sesi terakhir</span></div>
       <div class="panel-body tight"><div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th class="l">Tanggal</th><th>Naik</th><th>Net asing</th><th>Net lokal</th><th>Pemerintah</th></tr></thead>
+        <thead><tr><th scope="col" class="l">Tanggal</th><th scope="col">Naik</th><th scope="col">Net asing</th><th scope="col">Net lokal</th><th scope="col">Pemerintah</th></tr></thead>
         <tbody>${flowRows}</tbody>
       </table></div></div>
     </div>
@@ -1226,6 +1346,35 @@ function wireView() {
   $$("#view [data-filter]").forEach((b) => {
     b.addEventListener("click", () => { state.calFilter = b.dataset.filter; render(); });
   });
+
+  const morningBtn = $("#btn-morning-am-ob");
+  const morningOut = $("#morning-ob-result");
+  if (morningBtn && morningOut) {
+    morningBtn.addEventListener("click", async () => {
+      morningBtn.disabled = true;
+      morningOut.hidden = false;
+      morningOut.textContent = "Memeriksa Order Book slot AM terbaru…";
+      try {
+        const amDate = state.layer2Sources?.orderbookLatestAmDate || undefined;
+        const json = await callMcpTool("scan_orderbook", { ...(amDate ? { date: amDate } : {}), slot: "AM" });
+        const rows = Array.isArray(json?.data?.items) ? json.data.items : Array.isArray(json?.data?.rows) ? json.data.rows : Array.isArray(json?.data) ? json.data : [];
+        if (!rows.length) {
+          morningOut.textContent = "Data Order Book slot AM belum tersedia untuk tanggal yang diminta.";
+          return;
+        }
+        const top = rows.slice(0, 6).map((r) => {
+          const tk = r.ticker || r.symbol || "—";
+          const obi = typeof r.obi5 === "number" ? `OBI5 ${r.obi5 > 0 ? "+" : ""}${num(r.obi5, 2)}` : "—";
+          return `<a class="brief-row" href="decision.html?ticker=${encodeURIComponent(tk)}"><span class="brief-tick">${esc(tk)}</span><span class="mono mut">${esc(obi)}</span></a>`;
+        }).join("");
+        morningOut.innerHTML = `<div class="brief-sub" style="margin-bottom:6px">Hasil slot AM (${esc(json?.data?.date || amDate || "terbaru")}) — klik emiten untuk audit di Stock Cockpit:</div><div class="brief-list">${top}</div>`;
+      } catch {
+        morningOut.textContent = "Gagal menarik Order Book AM saat ini. Pastikan koneksi layanan tersedia dan coba lagi.";
+      } finally {
+        morningBtn.disabled = false;
+      }
+    });
+  }
 
   const q = $("#cal-q");
   if (q) {

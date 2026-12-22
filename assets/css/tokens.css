@@ -1,29 +1,103 @@
 /* ==========================================================================
-   Tokens — dihasilkan oleh ui-ux-pro-max (--design-system --tokens css)
-   query: "trading dashboard broker flow analytics dark data-dense"
-   density 8 · variance 5 · motion 3 · style: Dark Mode (OLED)
+   Bandarmology Dashboard — Jalur Transit Design Tokens
+   World: KRL / MRT Jakarta Wayfinding (Ceramic Day + Midnight Platform)
+   Type: Schibsted Grotesk (UI/headings) + Red Hat Mono (codes/Rp/dates)
+   Polarity: Light-first default with full WCAG AA Dark/Light parity
    ========================================================================== */
-:root {
-  --color-primary: #0f172a;
-  --color-on-primary: #ffffff;
-  --color-secondary: #1e293b;
-  --color-on-secondary: #ffffff;
-  --color-accent: #22c55e;
-  --color-on-accent: #0f172a;
-  --color-background: #020617;
-  --color-foreground: #f8fafc;
-  --color-card: #0e1223;
-  --color-card-foreground: #f8fafc;
-  --color-muted: #1a1e2f;
-  --color-muted-foreground: #94a3b8;
-  --color-border: #334155;
-  --color-destructive: #ef4444;
-  --color-on-destructive: #000000;
-  --color-ring: #ffffff;
+:root,
+[data-theme="light"] {
+  /* Committed MRT Navy navigation rail (stays authoritative in both themes) */
+  --rail-bg: #112A46;
+  --rail-surface: #1A3A5C;
+  --rail-border: #24466C;
+  --rail-fg: #F4F6F8;
+  --rail-muted: #B6C6D6;
+  --rail-active-bg: #1E446C;
+  --rail-active-accent: #2FB58F;
 
-  --font-heading: "Fira Code", ui-monospace, monospace;
-  --font-body: "Fira Sans", system-ui, sans-serif;
+  /* Ceramic Day content surfaces */
+  --color-background: #F4F5F2;
+  --color-foreground: #112A46;
+  --color-card: #FFFFFF;
+  --color-card-foreground: #112A46;
+  --color-muted: #EAECE8;
+  --color-muted-foreground: #4C6074;
+  --color-border: #C9D2D0;
+  --color-border-strong: #9AA9AA;
+  --color-primary: #112A46;
+  --color-on-primary: #FFFFFF;
+  --color-secondary: #E6ECEB;
+  --color-on-secondary: #112A46;
+  --color-accent: #0D7A5F;
+  --color-on-accent: #FFFFFF;
+  --color-destructive: #B83227;
+  --color-on-destructive: #FFFFFF;
+  --color-ring: #1D5EA8;
 
+  /* Semantic flow & gate colors (WCAG AA ≥4.5:1 on white/ceramic) */
+  --flow-buy: #0D7A5F;
+  --flow-buy-ink: #085945;
+  --flow-buy-bg: #E3F3EE;
+  --flow-sell: #B83227;
+  --flow-sell-ink: #8E241B;
+  --flow-sell-bg: #FBEAE8;
+  --flow-flat: #607078;
+  --flow-entry: #1D5EA8;
+  --chart-neutral: #4E647B;
+  --warn: #B56C10;
+  --warn-ink: #7F4907;
+  --warn-bg: #FDF2DF;
+
+  /* Epistemic provenance badges (distinct: FAKTA ≠ ESTIMASI ≠ OPINI) */
+  --ep-fakta-fg: #085945;
+  --ep-fakta-bg: #E3F3EE;
+  --ep-fakta-bd: #8EC9B7;
+  --ep-est-fg: #7F4907;
+  --ep-est-bg: #FDF2DF;
+  --ep-est-bd: #E5BA7A;
+  --ep-opini-fg: #18497E;
+  --ep-opini-bg: #E6EFF8;
+  --ep-opini-bd: #9BBBE0;
+
+  /* Kategori broker BEI (preserved contract: Lokal=Ungu, BUMN=Hijau, Asing=Merah) */
+  --brk-local: #6D28D9;
+  --brk-local-ink: #4C1D95;
+  --brk-bumn: #0D7A5F;
+  --brk-bumn-ink: #085945;
+  --brk-foreign: #B83227;
+  --brk-foreign-ink: #8E241B;
+
+  /* Pita dominasi pasar: FOREIGN (Cobalt) vs DOMESTIC (Burnt Amber) vs NETRAL (Slate) */
+  --dom-foreign: #1D5EA8;
+  --dom-foreign-bg: rgba(29, 94, 168, 0.12);
+  --dom-foreign-ink: #154680;
+  --dom-domestic: #C2591A;
+  --dom-domestic-bg: rgba(194, 89, 26, 0.13);
+  --dom-domestic-ink: #8A3C0D;
+  --dom-netral: #607078;
+  --dom-netral-bg: rgba(96, 112, 120, 0.13);
+  --dom-netral-ink: #3B4C54;
+
+  /* Scrim & overlays */
+  --scrim-bg: rgba(17, 42, 70, 0.42);
+  --shadow-sm: 0 1px 2px rgba(17, 42, 70, 0.06);
+  --shadow-lg: 0 12px 32px rgba(17, 42, 70, 0.16);
+
+  /* Typography — Schibsted Grotesk (UI/headings) + Red Hat Mono (codes/Rp/dates) */
+  --font-body: "Schibsted Grotesk", system-ui, -apple-system, sans-serif;
+  --font-heading: "Schibsted Grotesk", system-ui, -apple-system, sans-serif;
+  --font-mono: "Red Hat Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Fixed rem scale (floor: ≥11px meta/SVG, ≥12px body/tables) */
+  --fs-xs: 0.6875rem;   /* 11px — badges, pills, axis labels */
+  --fs-sm: 0.75rem;     /* 12px — table cells, secondary context */
+  --fs-base: 0.8125rem; /* 13px — body & controls */
+  --fs-md: 0.875rem;    /* 14px — subheadings */
+  --fs-lg: 1rem;        /* 16px — panel titles */
+  --fs-xl: 1.25rem;     /* 20px — page titles & KPI figures */
+  --fs-2xl: 1.5rem;     /* 24px — verdict ticker marks */
+
+  /* Spacing rhythm (8px base) */
   --space-xs: 2px;
   --space-sm: 4px;
   --space-md: 8px;
@@ -32,81 +106,98 @@
   --space-2xl: 24px;
   --space-3xl: 32px;
 
-  /* semantik flow — dipakai konsisten di seluruh aplikasi */
-  --flow-buy: #22c55e;
-  --flow-buy-ink: #86efac;
-  --flow-sell: #ef4444;
-  --flow-sell-ink: #fca5a5;
-  --flow-flat: #475569;
-  --warn: #f59e0b;
-  --warn-ink: #fcd34d;
-
-  /* kategori broker BEI: Lokal (Ungu), BUMN (Hijau), Asing (Merah) */
-  --brk-local: #a855f7;
-  --brk-local-ink: #d8b4fe;
-  --brk-bumn: #22c55e;
-  --brk-bumn-ink: #86efac;
-  --brk-foreign: #ef4444;
-  --brk-foreign-ink: #fca5a5;
-
-  /* pita dominasi pasar: FOREIGN, DOMESTIC, NETRAL */
-  --dom-foreign: #8b5cf6;
-  --dom-foreign-bg: rgba(139, 92, 246, 0.24);
-  --dom-foreign-ink: #ddd6fe;
-  --dom-domestic: #f97316;
-  --dom-domestic-bg: rgba(249, 115, 22, 0.22);
-  --dom-domestic-ink: #fed7aa;
-  --dom-netral: #64748b;
-  --dom-netral-bg: rgba(100, 116, 139, 0.22);
-  --dom-netral-ink: #cbd5e1;
-
+  /* Radii (includes --radius-md fix!) */
   --radius-sm: 4px;
   --radius: 8px;
-  --radius-lg: 12px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
 
-  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  /* Calm mechanical-transit motion */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
   --dur: 160ms;
+  --dur-panel: 200ms;
 
+  /* Shell dimensions */
   --sidebar-w: 224px;
-  --topbar-h: 60px;
+  --topbar-h: 62px;
 }
 
-/* Light theme — dipakai saat user menekan toggle. Kontras teks dijaga ≥ 4.5:1. */
-[data-theme="light"] {
-  --color-background: #f7f8fa;
-  --color-foreground: #0f172a;
-  --color-card: #ffffff;
-  --color-card-foreground: #0f172a;
-  --color-muted: #eef1f6;
-  --color-muted-foreground: #55637a;
-  --color-border: #d3dae5;
-  --color-primary: #0f172a;
-  --color-on-primary: #ffffff;
-  --color-secondary: #e7ecf3;
-  --color-on-secondary: #0f172a;
-  --color-accent: #15803d;
-  --color-on-accent: #ffffff;
-  --flow-buy: #15803d;
-  --flow-buy-ink: #14532d;
-  --flow-sell: #b91c1c;
-  --flow-sell-ink: #7f1d1d;
-  --flow-flat: #94a3b8;
-  --warn: #a16207;
-  --warn-ink: #713f12;
-  --brk-local: #7e22ce;
-  --brk-local-ink: #581c87;
-  --brk-bumn: #15803d;
-  --brk-bumn-ink: #14532d;
-  --brk-foreign: #b91c1c;
-  --brk-foreign-ink: #7f1d1d;
-  --dom-foreign: #6d28d9;
-  --dom-foreign-bg: rgba(109, 40, 217, 0.14);
-  --dom-foreign-ink: #4c1d95;
-  --dom-domestic: #c2410c;
-  --dom-domestic-bg: rgba(194, 65, 12, 0.14);
-  --dom-domestic-ink: #7c2d12;
-  --dom-netral: #475569;
-  --dom-netral-bg: rgba(71, 85, 105, 0.14);
-  --dom-netral-ink: #334155;
-  --color-ring: #0f172a;
+/* Dark companion — Midnight Platform (glare-free evening 16:00–22:00 WIB) */
+[data-theme="dark"] {
+  --rail-bg: #09121C;
+  --rail-surface: #112131;
+  --rail-border: #1E3348;
+  --rail-fg: #EEF2F6;
+  --rail-muted: #98AFC4;
+  --rail-active-bg: #173047;
+  --rail-active-accent: #36C29B;
+
+  --color-background: #0D1824;
+  --color-foreground: #E8EEF3;
+  --color-card: #132231;
+  --color-card-foreground: #E8EEF3;
+  --color-muted: #1A2D40;
+  --color-muted-foreground: #9DB1C4;
+  --color-border: #284057;
+  --color-border-strong: #3E5D7A;
+  --color-primary: #36C29B;
+  --color-on-primary: #09121C;
+  --color-secondary: #1A2D40;
+  --color-on-secondary: #E8EEF3;
+  --color-accent: #36C29B;
+  --color-on-accent: #09121C;
+  --color-destructive: #E06359;
+  --color-on-destructive: #140706;
+  --color-ring: #68B0F0;
+
+  --flow-buy: #2FB58F;
+  --flow-buy-ink: #6FE0BF;
+  --flow-buy-bg: rgba(47, 181, 143, 0.16);
+  --flow-sell: #E06359;
+  --flow-sell-ink: #F5ABA5;
+  --flow-sell-bg: rgba(224, 99, 89, 0.16);
+  --flow-flat: #7C92A6;
+  --flow-entry: #68B0F0;
+  --chart-neutral: #7FA0BE;
+  --warn: #E8A03B;
+  --warn-ink: #F6CB80;
+  --warn-bg: rgba(232, 160, 59, 0.16);
+
+  --ep-fakta-fg: #6FE0BF;
+  --ep-fakta-bg: rgba(47, 181, 143, 0.16);
+  --ep-fakta-bd: rgba(111, 224, 191, 0.42);
+  --ep-est-fg: #F6CB80;
+  --ep-est-bg: rgba(232, 160, 59, 0.16);
+  --ep-est-bd: rgba(246, 203, 128, 0.42);
+  --ep-opini-fg: #93C5FA;
+  --ep-opini-bg: rgba(91, 162, 232, 0.16);
+  --ep-opini-bd: rgba(147, 197, 250, 0.42);
+
+  --brk-local: #A78BFA;
+  --brk-local-ink: #DDD6FE;
+  --brk-bumn: #2FB58F;
+  --brk-bumn-ink: #6FE0BF;
+  --brk-foreign: #E06359;
+  --brk-foreign-ink: #F5ABA5;
+
+  --dom-foreign: #5BA2E8;
+  --dom-foreign-bg: rgba(91, 162, 232, 0.2);
+  --dom-foreign-ink: #BBD8F7;
+  --dom-domestic: #E58C52;
+  --dom-domestic-bg: rgba(229, 140, 82, 0.2);
+  --dom-domestic-ink: #F9CFB1;
+  --dom-netral: #8FA2B2;
+  --dom-netral-bg: rgba(143, 162, 178, 0.2);
+  --dom-netral-ink: #CBD6E0;
+
+  --scrim-bg: rgba(5, 11, 18, 0.68);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.48);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur: 0ms;
+    --dur-panel: 0ms;
+  }
 }

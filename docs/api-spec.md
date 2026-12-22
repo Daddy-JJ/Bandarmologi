@@ -22,9 +22,17 @@ Divalidasi oleh `scripts/radar_contract.py`. Menyajikan layer konteks & sensing 
 - `layer2.json`: kamus `byTicker[ticker]` berisi konteks Layer 2 (`orderBook`, `fundamentals`, `dividends`, `topBrokersToday`, `sensing`, `bootstrapStatus`) dengan stempel tanggal masing-masing sumber.
 
 ## Serverless API Routes (`/api/mcp` & `/api/analyze`)
-- `GET /api/mcp`: default memanggil `get_data_coverage` (`?action=tick_coverage` atau `?action=tools` juga didukung) dengan cache 15 menit (`X-Cache: HIT|MISS`).
+- `GET /api/mcp`: default memanggil `get_data_coverage` (`?action=tick_coverage` atau `?action=tools` juga didukung) dengan cache 15 menit (`X-Cache: HIT|MISS`) + Vercel Runtime Cache di `sin1`.
 - `POST /api/mcp`: memanggil salah satu dari 29 tool baca-saja `mesinsaham-data` (`ALLOWED_TOOLS`) dengan cache TTL dan header `Authorization: Bearer <MCP_API_KEY>`.
-- `POST /api/analyze`: menerima mode `decision` (opsional menyertakan `layer2`), `radar`, atau `intel-bandar`, menjalankan auto-fallback Free Tier (`gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.5-flash-lite`) saat 429/5xx.
+- `POST /api/analyze`: menerima 5 mode (`decision` opsional menyertakan `layer2`, `radar`, `intel-bandar`, `conglomerate`, dan `broker-pnl`), menjalankan auto-fallback Free Tier (`gemini-3.5-flash-lite` → `gemini-4-hydrogen` → `gemini-3.1-flash-lite`) saat 429/5xx.
+
+## Snapshot Tambahan (`GET /data/market_pulse.json` & `GET /data/broker_pnl.json`)
+- `market_pulse.json`: 11 sektor IDX (`sectors`), skor sentimen 6-komponen, likuiditas harian, konglomerasi, dan proxy flow institusi.
+- `broker_pnl.json`: candle OHLC + ringkasan P/L broker per jendela untuk grafik Candlestick & Overlay Broker di `decision.html`.
+
+## Rekonsiliasi `"Histori Singkat"` & Cutoff Campuran
+- **`radar.json` vs `bandar_intel.json`:** `radar.json` menandai `isBootstrapping` (`42` emiten pada snapshot `2026-12-18`) untuk jendela `<10` sesi flow Radar; `bandar_intel.json` menandai `status: "bootstrap"` (`20` emiten) untuk jendela `<17/21` sesi Intel Bandar 21D. Perbedaan jumlah berasal dari dua batas evaluasi berbeda, bukan inkonsistensi hitung.
+- **Cutoff per sumber:** `eodDate`/`brokerTradesDate` (`2026-12-18`) dapat berbeda dari `tickDate`/`orderbookDate`/`fundamentalsDate` (`2026-12-14`). UI wajib menampilkan tanggal aktual per sumber (`buildFreshnessStripHtml`).
 
 ## Kontrak Intel Bandar (`GET /data/bandar_intel.json`)
 Divalidasi oleh `scripts/bandar_contract.py` dan dibangun oleh `scripts/build_bandar_intel.py`:

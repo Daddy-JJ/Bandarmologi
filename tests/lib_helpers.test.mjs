@@ -142,6 +142,7 @@ test('DESIGN.md guard: user-facing HTML/JS avoids developer jargon and UNLOCKED 
     'index.html',
     'decision.html',
     'intel-bandar.html',
+    'radar.html',
     'assets/js/app.js',
     'assets/js/decision.js',
     'assets/js/intel-bandar.js',
@@ -154,4 +155,44 @@ test('DESIGN.md guard: user-facing HTML/JS avoids developer jargon and UNLOCKED 
       assert.doesNotMatch(src, pat, `${rel} must not expose developer string ${pat}`);
     }
   }
+  const htmlOnly = ['index.html', 'decision.html', 'intel-bandar.html', 'radar.html'];
+  for (const rel of htmlOnly) {
+    const src = fs.readFileSync(path.resolve(rel), 'utf8');
+    for (const pat of [/\/api\/mcp/, /\/api\/analyze/, /\/api\/eod\//]) {
+      assert.doesNotMatch(src, pat, `${rel} must not expose internal endpoint ${pat}`);
+    }
+  }
+});
+
+test('computeScreenerDiff and termTipHtml handle snapshot diffs honestly without fake changes', async () => {
+  const { computeScreenerDiff, saveScreenerSnapshot, termTipHtml } = await import('../assets/js/lib.js');
+  const mem = new Map();
+  const store = {
+    getItem: (k) => mem.get(k) ?? null,
+    setItem: (k, v) => mem.set(k, v),
+  };
+  const day1 = [
+    { ticker: 'BMRI', decisionRating: 'C', status: 'no_campaign', confluence2x: { valid: false }, positionContext: { underwater: false } },
+    { ticker: 'ASII', decisionRating: 'C', status: 'ok', confluence2x: { valid: true }, positionContext: { underwater: false } },
+  ];
+  assert.equal(computeScreenerDiff(day1, '2026-12-17', store).hasBaseline, false);
+  assert.equal(saveScreenerSnapshot(day1, '2026-12-17', store), true);
+  // Same date must NEVER report fake changes
+  assert.equal(saveScreenerSnapshot(day1, '2026-12-17', store), false);
+  assert.equal(computeScreenerDiff(day1, '2026-12-17', store).changes.size, 0);
+  // Next EOD date detects real status transitions
+  const day2 = [
+    { ticker: 'BMRI', decisionRating: 'B', status: 'ok', confluence2x: { valid: true }, positionContext: { underwater: true } },
+    { ticker: 'ASII', decisionRating: 'C', status: 'ok', confluence2x: { valid: true }, positionContext: { underwater: false } },
+  ];
+  const diff = computeScreenerDiff(day2, '2026-12-18', store);
+  assert.equal(diff.hasBaseline, true);
+  assert.equal(diff.prevDate, '2026-12-17');
+  assert.equal(diff.changes.has('ASII'), false);
+  const bmriTags = diff.changes.get('BMRI').map((t) => t.label);
+  assert.ok(bmriTags.includes('Naik C→B'));
+  assert.ok(bmriTags.includes('2X Baru'));
+  assert.ok(bmriTags.includes('Baru Underwater'));
+  assert.ok(bmriTags.includes('Lolos 21D'));
+  assert.match(termTipHtml('OBI5'), /Order Book Imbalance/);
 });

@@ -1,18 +1,24 @@
 import {
   brokerLegendHtml,
   brokerTagHtml,
+  buildFreshnessStripHtml,
   callMcpTool,
+  computeScreenerDiff,
   esc,
   fmtIDR,
   fmtPct,
   fmtPrice,
   getBrokerMeta,
+  initQuickJump,
   loadCustomWatchlist,
   num,
   parseWatchlistTickers,
   renderAiMarkdown,
+  renderWindowDivergingBars,
   requestAiAnalysis,
   saveCustomWatchlist,
+  saveScreenerSnapshot,
+  termTipHtml,
 } from './lib.js';
 
 const intelAiCache = new Map();
@@ -744,8 +750,9 @@ export function initIntelBandarPage() {
     renderPicks('pillar-picks-cf', buckets.confluence.topPicks, 'confluence');
 
     const s = payload.summary || {};
+    const radarBootCnt = (radarData?.candidates || []).filter((c) => c?.bootstrapStatus?.isBootstrapping).length;
     if (universeLineEl) {
-      universeLineEl.innerHTML = `<span><b>${esc(s.totalTracked ?? items.length)} emiten</b> (${esc(s.windowEvaluatedCount ?? 0)} siap 21D · ${esc(s.bootstrapCount ?? 0)} histori singkat) · <b>Guardrail:</b> Broker summary ≠ beneficial owner; proyeksi R1/Maks terbatas ATR14 &amp; bukan pengganti Stop Loss.</span>`;
+      universeLineEl.innerHTML = `<span><b>${esc(s.totalTracked ?? items.length)} emiten</b> (${esc(s.windowEvaluatedCount ?? 0)} siap 21D · ${esc(s.bootstrapCount ?? 0)} histori singkat 21D${radarBootCnt ? ` · ${esc(radarBootCnt)} histori singkat &lt;10 sesi Radar` : ''}) · Broker summary ≠ pemilik akhir.</span>`;
     }
     if (guardrailLegendEl) {
       guardrailLegendEl.innerHTML = brokerLegendHtml();
@@ -831,9 +838,27 @@ export function initIntelBandarPage() {
     const confPill = item.confluence2x?.valid
       ? ` <span class="conf-2x-pill ${item.confluence2x.tier === 'WATCH' ? 'is-watch' : ''}" title="${esc(item.confluence2x.label || 'Konfluensi 2x')}">CONFLUENCE 2X</span>`
       : '';
-    detailTitle.innerHTML = `${esc(item.ticker)} — Laporan Posisi &amp; Alasan Screening ${badge(stMeta.label, stMeta.tone)}${confPill}`;
-    detailSub.textContent = `Close ${fmtPrice(item.lastClose)} · As Of ${item.dataAsOf || '—'} · Sensing ${item.sensingScore ?? '—'}/100 · Rating ${item.decisionRating || '—'} (${item.decisionAction || 'Histori Singkat'})`;
-    detailActions.innerHTML = `<a class="btn-primary-sm" href="decision.html?ticker=${encodeURIComponent(item.ticker)}">Buka Stock Cockpit (Entry &amp; SL) →</a>`;
+    const ratingLbl = item.decisionRating ? `Rating ${item.decisionRating} · ${item.decisionAction || 'Pantau'}` : stMeta.label;
+    detailTitle.innerHTML = `<span class="qa-ticker">${esc(item.ticker)}</span>${confPill}`;
+    detailSub.textContent = `${fmtPrice(item.lastClose)} · ${item.dataAsOf || '—'} · Sensing ${item.sensingScore ?? '—'}/100`;
+    detailActions.innerHTML = `<a class="btn-primary" href="decision.html?ticker=${encodeURIComponent(item.ticker)}">Buka Cockpit →</a>`;
+
+    const winBarsHtml = renderWindowDivergingBars([
+      { label: '5D', value: typeof pulseWin['5'] === 'number' ? pulseWin['5'] : null, unit: 'idr', note: '5 sesi' },
+      { label: '10D', value: typeof pulseWin['10'] === 'number' ? pulseWin['10'] : null, unit: 'idr', note: '10 sesi' },
+      { label: '21D', value: typeof pulseWin['21'] === 'number' ? pulseWin['21'] : null, unit: 'idr', note: '21 sesi' },
+      { label: '63D', value: typeof pulseWin['63'] === 'number' ? pulseWin['63'] : null, unit: 'idr', note: '63 sesi' },
+    ], { title: 'Arus Bersih Multi-Sesi (Rp)' });
+
+    const qaHeroCard = `<div class="qa-hero">
+      <div class="qa-badges">
+        <span class="badge ${item.decisionRating === 'A' ? 'good' : item.decisionRating === 'B' ? 'wait' : 'neutral'}">${esc(ratingLbl)}</span>
+        <span class="badge is-fakta">FAKTA</span>
+        <span class="badge is-estimasi">ESTIMASI</span>
+        <span class="badge is-opini">OPINI</span>
+      </div>
+      ${winBarsHtml}
+    </div>`;
 
     const takeaway = buildTraderTakeaway(item, decRow, l2Row, layer2Sources || radarData?.sources);
     const whySummary = buildWhyWatchReason(item, rRow, activeLens);
@@ -927,6 +952,7 @@ export function initIntelBandarPage() {
     const flagItems = (item.flagDescriptions || []).map((desc) => `<li>${esc(desc)}</li>`).join('');
 
     detailBody.innerHTML = `
+      ${qaHeroCard}
       ${takeawayCard}
       <div class="screener-3layer-grid">
         ${smartMoneyCard}
@@ -1042,24 +1068,120 @@ export function initIntelBandarPage() {
     }).join('');
   }
 
+  let sortKey = 'default';
+  let sortDir = 'desc';
+  let diffState = { prevDate: null, hasBaseline: false, changes: new Map() };
+  let compareTickers = [];
+  const cmpBar = document.getElementById('cmp-bar');
+  const cmpBarText = document.getElementById('cmp-bar-text');
+  const cmpOpenBtn = document.getElementById('cmp-open-btn');
+  const cmpClearBtn = document.getElementById('cmp-clear-btn');
+  const cmpDialog = document.getElementById('cmp-dialog');
+  const cmpGrid = document.getElementById('cmp-grid');
+  const cmpCloseBtn = document.getElementById('cmp-close-btn');
+  const changedCountPill = document.getElementById('changed-count-pill');
+
+  function syncCompareBar() {
+    if (!cmpBar) return;
+    cmpBar.hidden = compareTickers.length === 0;
+    if (cmpBarText) {
+      cmpBarText.textContent = compareTickers.length === 1
+        ? `Dipilih: ${compareTickers[0]} — pilih 1 emiten lagi untuk membandingkan.`
+        : `Membandingkan: ${compareTickers.join(' vs ')}`;
+    }
+    if (cmpOpenBtn) cmpOpenBtn.disabled = compareTickers.length !== 2;
+  }
+
+  function openCompareDialog() {
+    if (!cmpDialog || !cmpGrid || compareTickers.length !== 2 || !payload) return;
+    const cols = compareTickers.map((tk) => {
+      const it = (payload.items || []).find((x) => x.ticker === tk);
+      if (!it) return '';
+      const rRow = radarByTicker.get(tk) || null;
+      const decRow = decisionByTicker.get(tk) || null;
+      const ctx = it.positionContext || {};
+      const pw = it.flowPulse?.windowsIdr || {};
+      const leader = it.campaign?.leader || it.campaign?.leaderCandidate || null;
+      const bars = renderWindowDivergingBars([
+        { label: '5D', value: typeof pw['5'] === 'number' ? pw['5'] : null, unit: 'idr' },
+        { label: '10D', value: typeof pw['10'] === 'number' ? pw['10'] : null, unit: 'idr' },
+        { label: '21D', value: typeof pw['21'] === 'number' ? pw['21'] : null, unit: 'idr' },
+        { label: '63D', value: typeof pw['63'] === 'number' ? pw['63'] : null, unit: 'idr' },
+      ], { title: 'Arus Bersih Multi-Sesi' });
+      const ratingTxt = decRow?.rating ? `Rating ${decRow.rating}` : (STATUS_META[it.status]?.label || '—');
+      const blocker = decRow?.whyNotBuyNow || it.campaign?.ineligibleReasons?.[0] || 'Lihat Cockpit untuk detail gerbang.';
+      return `<div class="cmp-col">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <div><strong class="qa-ticker">${esc(tk)}</strong><div class="desk-muted">${fmtPrice(it.lastClose ?? rRow?.close)}</div></div>
+          <span class="badge ${decRow?.rating === 'A' ? 'good' : decRow?.rating === 'B' ? 'wait' : 'neutral'}">${esc(ratingTxt)}</span>
+        </div>
+        <dl class="intel-kv">
+          <dt>Skor Smart Money</dt><dd>${it.sensingScore ?? '—'}/100</dd>
+          <dt>Dominasi</dt><dd>${esc(it.dominance || '—')}</dd>
+          <dt>Broker Utama</dt><dd>${leader ? esc(leader.brokerCode) : '—'}</dd>
+          <dt>Estimasi Net Cost</dt><dd>${fmtPrice(leader?.netCost)}${ctx.costGapPct != null ? ` (${fmtPct(ctx.costGapPct, 1)})` : ''}</dd>
+        </dl>
+        ${bars}
+        <div class="desk-muted" style="font-size:12px"><b>Catatan / Blocker:</b> ${esc(blocker)}</div>
+        <a class="btn-primary" href="decision.html?ticker=${encodeURIComponent(tk)}">Buka Cockpit ${esc(tk)} →</a>
+      </div>`;
+    });
+    cmpGrid.innerHTML = cols.join('');
+    if (!cmpDialog.open) cmpDialog.showModal();
+  }
+
+  cmpClearBtn?.addEventListener('click', () => {
+    compareTickers = [];
+    syncCompareBar();
+    renderTable();
+  });
+  cmpOpenBtn?.addEventListener('click', openCompareDialog);
+  cmpCloseBtn?.addEventListener('click', () => cmpDialog?.close());
+  cmpDialog?.addEventListener('click', (e) => { if (e.target === cmpDialog) cmpDialog.close(); });
+
+  function sortHeaderBtn(key, labelHtml) {
+    const active = sortKey === key;
+    const arrow = active ? (sortDir === 'asc' ? ' ↑' : ' ↓') : '';
+    return `<button type="button" class="th-sort-btn" data-sort-key="${esc(key)}" data-active="${active}">${labelHtml}${arrow}</button>`;
+  }
+
   function renderTable() {
     if (!payload) return;
     const coreSet = getActiveCoreSet();
-    const filtered = filterIntelItems(payload.items || [], {
+    const baseFiltered = filterIntelItems(payload.items || [], {
       lens: activeLens,
       status: fStatus?.value,
       sensing: fSensing?.value,
       position: fPos?.value,
       universe: fUniverse?.value,
-      intentPreset: activeIntent,
+      intentPreset: activeIntent === 'changed_today' ? 'all' : activeIntent,
       preset: activePreset,
       query: fQuery?.value,
       coreSet,
       radarByTicker,
       layer2ByTicker,
     });
+    const filtered = activeIntent === 'changed_today'
+      ? baseFiltered.filter((it) => diffState.changes.has(it.ticker))
+      : baseFiltered;
+
+    const getSortVal = (it, key) => {
+      const rRow = radarByTicker.get(it.ticker);
+      if (key === 'ticker') return it.ticker || '';
+      if (key === 'price') return it.lastClose ?? rRow?.close ?? -Infinity;
+      if (key === 'score') return it.sensingScore ?? -Infinity;
+      if (key === 'gap') return it.positionContext?.costGapPct ?? -Infinity;
+      if (key === 'flow21') return it.flowPulse?.windowsIdr?.['21'] ?? -Infinity;
+      return 0;
+    };
 
     const sorted = [...filtered].sort((a, b) => {
+      if (sortKey !== 'default') {
+        const va = getSortVal(a, sortKey);
+        const vb = getSortVal(b, sortKey);
+        const cmp = typeof va === 'string' ? va.localeCompare(vb) : (va - vb);
+        if (cmp !== 0) return sortDir === 'asc' ? cmp : -cmp;
+      }
       if (activeLens === 'smart_money') {
         const scDiff = (b.sensingScore ?? -1) - (a.sensingScore ?? -1);
         if (scDiff !== 0) return scDiff;
@@ -1084,12 +1206,20 @@ export function initIntelBandarPage() {
 
     if (tableHeadRow) {
       if (activeLens === 'smart_money') {
-        tableHeadRow.innerHTML = '<th scope="col">Emiten</th><th scope="col" class="num">Harga &amp; %</th><th scope="col">Sinyal Smart Money</th><th scope="col">OBI5 · Spread</th><th scope="col">Tick Asing %</th><th scope="col">Neraca · Altman Z</th><th scope="col">Kenapa Layak Dipantau</th><th scope="col">Aksi</th>';
+        tableHeadRow.innerHTML = `<th scope="col">${sortHeaderBtn('ticker', 'Emiten')}</th><th scope="col" class="num">${sortHeaderBtn('price', 'Harga &amp; %')}</th><th scope="col">${sortHeaderBtn('score', 'Sinyal Smart Money')}</th><th scope="col">${termTipHtml('OBI5', 'OBI5')} · Spread</th><th scope="col">Tick Asing %</th><th scope="col">Neraca · ${termTipHtml('Altman Z', 'Altman Z')}</th><th scope="col">Kenapa Layak Dipantau</th><th scope="col">Aksi</th>`;
       } else if (activeLens === 'intel_bandar') {
-        tableHeadRow.innerHTML = '<th scope="col">Emiten</th><th scope="col" class="num">Harga</th><th scope="col">Akumulator 21D</th><th scope="col" class="num">Net Cost &amp; Zona</th><th scope="col">Denyut 3/5/21D &amp; Tilt</th><th scope="col" class="num">Skenario R1 – Maks</th><th scope="col">Kenapa Layak Dipantau</th><th scope="col">Aksi</th>';
+        tableHeadRow.innerHTML = `<th scope="col">${sortHeaderBtn('ticker', 'Emiten')}</th><th scope="col" class="num">${sortHeaderBtn('price', 'Harga')}</th><th scope="col">Akumulator 21D</th><th scope="col" class="num">${sortHeaderBtn('gap', 'Net Cost &amp; Zona')}</th><th scope="col">${sortHeaderBtn('flow21', 'Denyut 21D')} &amp; ${termTipHtml('Tilt', 'Tilt')}</th><th scope="col" class="num">Skenario R1 – Maks</th><th scope="col">Kenapa Layak Dipantau</th><th scope="col">Aksi</th>`;
       } else {
-        tableHeadRow.innerHTML = '<th scope="col">Emiten</th><th scope="col" class="num">Harga</th><th scope="col">Smart Money (Sensing)</th><th scope="col">Intel Bandar (21D)</th><th scope="col">Modal &amp; Skenario</th><th scope="col">Kenapa Layak Dipantau</th><th scope="col">Aksi</th>';
+        tableHeadRow.innerHTML = `<th scope="col">${sortHeaderBtn('ticker', 'Emiten')}</th><th scope="col" class="num">${sortHeaderBtn('price', 'Harga')}</th><th scope="col">${sortHeaderBtn('score', 'Smart Money (Sensing)')}</th><th scope="col">Intel Bandar (21D)</th><th scope="col">${sortHeaderBtn('gap', 'Modal &amp; Skenario')}</th><th scope="col">Kenapa Layak Dipantau</th><th scope="col">Aksi</th>`;
       }
+      tableHeadRow.querySelectorAll('[data-sort-key]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const k = btn.dataset.sortKey;
+          if (sortKey === k) sortDir = sortDir === 'desc' ? 'asc' : 'desc';
+          else { sortKey = k; sortDir = k === 'ticker' ? 'asc' : 'desc'; }
+          renderTable();
+        });
+      });
     }
 
     if (!sorted.length) {
@@ -1122,6 +1252,9 @@ export function initIntelBandarPage() {
       const boot = rRow?.bootstrapStatus || null;
       const why = buildWhyWatchReason(item, rRow, activeLens);
 
+      const rowDiffs = diffState.changes.get(item.ticker) || [];
+      const diffBadgesHtml = rowDiffs.map((t) => `<span class="diff-pill ${t.kind === 'up' ? 'is-up' : t.kind === 'dn' ? 'is-dn' : ''}">${esc(t.label)}</span>`).join('');
+      const isCmp = compareTickers.includes(item.ticker);
       const confBadge = item.confluence2x?.valid
         ? `<span class="conf-2x-pill ${item.confluence2x.tier === 'WATCH' ? 'is-watch' : ''}" title="${esc(item.confluence2x.label || 'Konfluensi 2x')}">2X</span>`
         : '';
@@ -1130,9 +1263,10 @@ export function initIntelBandarPage() {
           <button type="button" class="intel-ticker-btn" data-select="${esc(item.ticker)}">${esc(item.ticker)}</button>
           <div class="mini-tags">
             ${confBadge}
+            ${diffBadgesHtml}
             ${coreSet.has(item.ticker) ? '<span class="mini-pill core">Inti</span>' : ''}
             ${item.inLq45 ? '<span class="mini-pill lq45">LQ45</span>' : ''}
-            ${boot?.isBootstrapping ? `<span class="mini-pill boot" title="Histori singkat: baru ${boot.observedFlowSessions ?? 0} dari ${boot.requiredFlowSessions ?? 10} sesi flow">Histori ${boot.observedFlowSessions ?? 0}/${boot.requiredFlowSessions ?? 10}</span>` : ''}
+            ${boot?.isBootstrapping ? `<span class="mini-pill boot" title="Histori singkat Radar (<10 sesi flow); berbeda dari batas 21D Intel Bandar">Histori ${boot.observedFlowSessions ?? 0}/${boot.requiredFlowSessions ?? 10}</span>` : ''}
           </div>
         </div>
       </td>`;
@@ -1158,7 +1292,7 @@ export function initIntelBandarPage() {
       const pulseCell = `<div>${badge(phMeta.label, phMeta.tone)}</div><div class="intel-cell-sub ${signCls(flow21)}">${flow21 != null ? `21S: ${fmtIDR(flow21)}` : '—'}</div>`;
 
       const whyTd = `<td class="why-watch-cell"><div>${esc(why.summary)}</div>${why.caveat ? `<span class="why-watch-caveat">${esc(why.caveat)}</span>` : ''}</td>`;
-      const actionTd = `<td><div class="intel-row-actions"><button type="button" class="chip-btn" data-select="${esc(item.ticker)}">Detail</button><a class="radar-audit-btn" href="decision.html?ticker=${encodeURIComponent(item.ticker)}">Cockpit →</a></div></td>`;
+      const actionTd = `<td><div class="intel-row-actions"><button type="button" class="chip-btn" data-select="${esc(item.ticker)}">Detail</button><button type="button" class="chip-btn" data-compare="${esc(item.ticker)}" aria-pressed="${isCmp}" title="Bandingkan maksimal 2 emiten">${isCmp ? '✓' : '+'} Adu</button><a class="radar-audit-btn" href="decision.html?ticker=${encodeURIComponent(item.ticker)}">Cockpit →</a></div></td>`;
 
       if (activeLens === 'smart_money') {
         const obiVal = ob?.obi5;
@@ -1488,6 +1622,16 @@ export function initIntelBandarPage() {
       setActiveLens('all');
       return;
     }
+    const cmpBtn = e.target.closest?.('[data-compare]');
+    if (cmpBtn) {
+      const tk = cmpBtn.dataset.compare;
+      if (compareTickers.includes(tk)) compareTickers = compareTickers.filter((x) => x !== tk);
+      else if (compareTickers.length < 2) compareTickers.push(tk);
+      else compareTickers = [compareTickers[1], tk];
+      syncCompareBar();
+      renderTable();
+      return;
+    }
     const btn = e.target.closest?.('[data-select]');
     const row = e.target.closest?.('tr[data-ticker]');
     const sym = btn?.dataset?.select || (e.target.closest?.('a') ? null : row?.dataset?.ticker);
@@ -1686,8 +1830,46 @@ export function initIntelBandarPage() {
         const cfCount = payload.summary?.confluence2xCount;
         countIntel.textContent = String(cfCount ?? payload.summary?.validLeaderCount ?? payload.items?.length ?? '—');
       }
+      const freshHost = document.getElementById('fresh-strip-host');
+      if (freshHost) {
+        const src = layer2Sources || radarData?.sources || {};
+        freshHost.innerHTML = buildFreshnessStripHtml([
+          { label: 'EOD', date: src.eodDate || payload.dataAsOf },
+          { label: 'Broker', date: src.brokerTradesDate || payload.dataAsOf },
+          { label: 'Tick', date: src.tickDate || null },
+          { label: 'OB', date: src.orderbookDate || null },
+        ], src.eodDate || payload.dataAsOf);
+      }
+      initQuickJump({
+        getItems: () => (payload.items || []).map((it) => ({
+          ticker: it.ticker,
+          rating: it.decisionRating || null,
+          status: STATUS_META[it.status]?.label || it.status,
+          close: it.lastClose ?? null,
+          dominance: it.dominance || null,
+        })),
+        onSelect: (chosen) => {
+          const hit = (payload.items || []).find((x) => x.ticker === chosen.ticker);
+          if (hit) {
+            setIntelTab('screening');
+            renderDetail(hit);
+          } else {
+            location.href = `decision.html?ticker=${encodeURIComponent(chosen.ticker)}`;
+          }
+        },
+      });
 
       renderPillarHub();
+      diffState = computeScreenerDiff(payload.items || [], payload.dataAsOf || '');
+      if (changedCountPill) {
+        changedCountPill.textContent = diffState.changes.size > 0
+          ? `(${diffState.changes.size})`
+          : diffState.hasBaseline ? '(0)' : '(baru)';
+        changedCountPill.title = diffState.prevDate
+          ? `Dibandingkan snapshot ${diffState.prevDate}`
+          : 'Menyimpan baseline snapshot hari ini untuk perbandingan sesi berikutnya';
+      }
+      saveScreenerSnapshot(payload.items || [], payload.dataAsOf || '');
       renderWatchlistCards();
       renderPresetSidebar();
       renderLiveAndPulse(radarData);
@@ -1708,7 +1890,7 @@ export function initIntelBandarPage() {
       statusEl.hidden = true;
     } catch (err) {
       statusEl.className = 'desk-state attention error';
-      statusEl.textContent = `Gagal memuat Screener Terpadu: ${err.message}`;
+      statusEl.textContent = 'Gagal memuat data Screener Terpadu. Coba muat ulang halaman.';
     }
   }
 
