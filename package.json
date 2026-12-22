@@ -10,6 +10,7 @@
     "test:py": "node scripts/py_run.mjs -m unittest discover -s tests -v",
     "test:api": "node --test tests/*.test.mjs",
     "verify": "npm run test:py && npm run test:api && node --check api/_guard.js api/mcp.js api/analyze.js scripts/dev_server.mjs scripts/py_run.mjs assets/js/lib.js assets/js/app.js assets/js/decision.js assets/js/intel-bandar.js assets/js/desk-theme.js && node scripts/py_run.mjs -m compileall -q scripts tests",
+    "ingest:yfinance": "node scripts/py_run.mjs scripts/ingest_yfinance.py",
     "ingest:eodmax": "node scripts/py_run.mjs scripts/ingest_eodmax.py",
     "ingest:mcp": "node scripts/py_run.mjs scripts/ingest_mcp.py",
     "update:daily": "node scripts/py_run.mjs scripts/daily_update.py --allow-catchup",

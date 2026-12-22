@@ -202,6 +202,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument('--allow-catchup', action='store_true', help='Catch up missed prior sessions when run outside today closing window.')
     parser.add_argument('--force', action='store_true', help='Force ingest and engine rebuild regardless of local cache/holiday gate.')
     parser.add_argument('--skip-ingest', action='store_true', help='Skip MCP ingest and only rebuild engine JSON outputs.')
+    parser.add_argument('--skip-yfinance', action='store_true', help='Lewati ingest OHLCV/IHSG gratis dari Yahoo Finance.')
     parser.add_argument('--max-calls', type=int, default=85, help='Max MCP calls for daily ingest.')
     parser.add_argument('--reserve-calls', type=int, default=10, help='Minimum daily quota sisa_hari_ini to reserve.')
     parser.add_argument('--pace', type=float, default=2.6, help='Seconds pause between MCP calls.')
@@ -230,6 +231,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         should_rebuild = True
         print(f'[daily-update] slot={slot_label} status={decision.status} | {decision.reason}')
     else:
+        if not args.skip_yfinance:
+            prev_yf_eod = (_read_json(STORE_PATH, {}).get('sources') or {}).get('eodDate')
+            try:
+                _run_cmd([sys.executable, 'scripts/ingest_yfinance.py', '--range', '1mo'])
+                after_yf = (_read_json(STORE_PATH, {}).get('sources') or {})
+                if after_yf.get('eodDate') != prev_yf_eod or args.force:
+                    should_rebuild = True
+            except Exception as exc:  # noqa: BLE001 - continue to EODMAX/MCP
+                print(f'[daily-update] Yahoo Finance EOD dilewati ({exc}).')
+
         if has_eodmax:
             prev_eod = (_read_json(STORE_PATH, {}).get('sources') or {}).get('eodDate')
             prev_bt = (_read_json(STORE_PATH, {}).get('sources') or {}).get('brokerTradesDate')
