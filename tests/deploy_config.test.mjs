@@ -42,12 +42,12 @@ test('.vercelignore excludes dev/raw directories and CI config exists', () => {
   assert.match(wf, /vercel promote/);
 });
 
-test('daily-update workflow runs Mon-Fri at 18:00, 19:30, and 21:00 WIB (UTC 11:00, 12:30, 14:00)', () => {
+test('daily-update workflow has automatic schedule disabled (project paused)', () => {
   assert.ok(existsSync('.github/workflows/daily-update.yml'), 'daily-update workflow must exist');
   const dailyWf = readFileSync('.github/workflows/daily-update.yml', 'utf8');
-  assert.match(dailyWf, /0 11 \* \* 1-5/);
-  assert.match(dailyWf, /30 12 \* \* 1-5/);
-  assert.match(dailyWf, /0 14 \* \* 1-5/);
+  assert.doesNotMatch(dailyWf, /^\s*schedule:/m);
+  assert.doesNotMatch(dailyWf, /^\s*-\s*cron:/m);
+  assert.match(dailyWf, /^\s*workflow_dispatch:/m);
   assert.match(dailyWf, /daily_update\.py/);
   assert.match(dailyWf, /git add[^\n]*data\/raw\/ihsg\.json/);
   // GitHub Actions rejects workflows that reference `secrets.*` inside `if:` expressions

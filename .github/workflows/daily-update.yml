@@ -1,11 +1,7 @@
 name: Daily Market Update (WIB Exchange Days)
 
 on:
-  schedule:
-    # Hari bursa Senin-Jumat (WIB = UTC+7): 18:00 primer, fallback 19:30 & 21:00 WIB
-    - cron: '0 11 * * 1-5'
-    - cron: '30 12 * * 1-5'
-    - cron: '0 14 * * 1-5'
+  # Project dihentikan: jadwal otomatis (MCP, EODMAX, Yahoo Finance/yfinance) dinonaktifkan.
   workflow_dispatch:
     inputs:
       force:
